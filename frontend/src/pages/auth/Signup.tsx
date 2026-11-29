@@ -117,18 +117,22 @@ export function Signup() {
 
             <div>
               <Input
-                label="Store URL"
+                label="Store URL name"
                 name="subdomain"
                 placeholder="acmestickers"
                 value={form.subdomain}
                 onChange={handleChange}
                 required
               />
-              <p className="mt-1 text-xs text-gray-400">
-                Your store:{" "}
+              <p className="mt-1 text-xs text-gray-500 break-all">
+                Your store's current address:{" "}
                 <span className="font-medium">
-                  {form.subdomain || "yourstore"}.ownstall.app
+                  ownstall.hirusha.space/store?store={encodeURIComponent(form.subdomain || "yourstore")}
                 </span>
+              </p>
+              <p className="mt-1 text-xs text-gray-500">
+                When Ownstall launches in production, stores are planned to
+                receive their own subdomains automatically.
               </p>
             </div>
 

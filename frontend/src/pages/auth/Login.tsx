@@ -63,6 +63,15 @@ export function Login() {
         <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-8">
           <h2 className="text-xl font-semibold mb-6">Store sign in</h2>
 
+          <p className="mb-6 text-xs leading-relaxed text-gray-500">
+            For now, stores are available at{" "}
+            <span className="font-medium break-all">
+              ownstall.hirusha.space/store?store=yourstore
+            </span>
+            . When Ownstall launches in production, stores are planned to
+            receive their own subdomains automatically.
+          </p>
+
           {error && (
             <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-600">
               {error}
