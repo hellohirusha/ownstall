@@ -36,11 +36,11 @@ interface MyStore {
   canAcceptOrders: boolean;
 }
 
-// Tells a seller where their stall stands. Without this a pending stall looks
-// identical to a live one from inside the dashboard, and the seller has no way
-// to know why nobody can find them.
+
+
+
 export function StoreStatusBanner() {
-  const { data } = useQuery<{ myStore: MyStore | null }>(MY_STORE);
+  const { data } = useQuery<{ myStore: MyStore | null; }>(MY_STORE);
   const [submit, { loading: submitting }] = useMutation(SUBMIT_FOR_REVIEW, {
     refetchQueries: ["MyStoreStatus"],
   });
@@ -101,7 +101,7 @@ export function StoreStatusBanner() {
     );
   }
 
-  // Approved but restricted
+
   return (
     <Banner tone="amber" icon={AlertTriangle}>
       <strong>Your stall has restrictions.</strong>{" "}
@@ -118,7 +118,7 @@ function Banner({
   children,
 }: {
   tone: "amber" | "red";
-  icon: React.ComponentType<{ size?: number; className?: string }>;
+  icon: React.ComponentType<{ size?: number; className?: string; }>;
   children: React.ReactNode;
 }) {
   const styles =

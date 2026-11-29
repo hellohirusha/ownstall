@@ -1,10 +1,10 @@
-// Ownstall has three separate audiences and a visitor can plausibly be
-// signed in as more than one at a time — a store owner shopping on someone
-// else's stall, or an operator with their own test store. Keeping one token
-// per scope means signing in as a buyer never logs you out of your dashboard.
-//
-// The tenant keys keep their original names: the mobile app and any browser
-// with a live session already store tokens under them.
+
+
+
+
+
+
+
 
 export type SessionScope = "tenant" | "buyer" | "admin";
 
@@ -43,7 +43,7 @@ const KEYS: Record<SessionScope, ScopeKeys> = {
 
 export function saveSession(
   scope: SessionScope,
-  tokens: { access_token: string; refresh_token: string; user: SessionUser },
+  tokens: { access_token: string; refresh_token: string; user: SessionUser; },
 ): void {
   const keys = KEYS[scope];
   localStorage.setItem(keys.access, tokens.access_token);
@@ -80,10 +80,10 @@ export function isSignedIn(scope: SessionScope): boolean {
   return !!getAccessToken(scope);
 }
 
-// Which session a request belongs to is decided by where the visitor is,
-// not by which tokens happen to exist. /platform is the operator console,
-// /admin is the store owner's dashboard, and everything else — storefronts,
-// the store finder, the cart — is buyer or guest territory.
+
+
+
+
 export function scopeForPath(pathname: string): SessionScope {
   if (pathname.startsWith("/platform")) return "admin";
   if (pathname.startsWith("/admin")) return "tenant";
@@ -94,7 +94,7 @@ export function currentScope(): SessionScope {
   return scopeForPath(window.location.pathname);
 }
 
-// Where to send someone who needs to sign in before seeing this page.
+
 export const LOGIN_PATH: Record<SessionScope, string> = {
   tenant: "/login",
   buyer: "/account/login",
@@ -103,17 +103,17 @@ export const LOGIN_PATH: Record<SessionScope, string> = {
 
 const API_URL = process.env.REACT_APP_API_URL || "http://localhost:8080";
 
-// Refresh endpoints are per-audience because the tokens are minted with
-// different scopes and must not be interchangeable.
+
+
 const REFRESH_ENDPOINT: Record<SessionScope, string> = {
   tenant: "/api/refresh",
   buyer: "/api/buyer/refresh",
   admin: "/api/admin/refresh",
 };
 
-// Exchanges the stored refresh token for a fresh access token.
-// Returns null when the refresh token is missing, expired or revoked —
-// the caller is then responsible for sending the visitor to sign in.
+
+
+
 export async function refreshAccessToken(
   scope: SessionScope,
 ): Promise<string | null> {

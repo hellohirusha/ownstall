@@ -13,9 +13,7 @@ func TestIsExempt(t *testing.T) {
 		path string
 		want bool
 	}{
-		// Stripe and Resend retry on a 429, and dropping a payment
-		// webhook is worse than serving a burst. They are authenticated
-		// by signature instead.
+
 		{"/webhooks/stripe", true},
 		{"/webhooks/resend", true},
 		{"/webhooks/", true},
@@ -26,9 +24,9 @@ func TestIsExempt(t *testing.T) {
 		{"/auth/login", false},
 		{"/api/checkout/session", false},
 		{"/", false},
-		// Prefix matching must not be fooled by a lookalike path.
+
 		{"/api/webhooks/stripe", false},
-		{"/healthz-public", true}, // documents the prefix match, not an exact match
+		{"/healthz-public", true},
 	}
 
 	for _, tc := range cases {
@@ -46,8 +44,6 @@ func TestNewRateLimiter_NilRedis(t *testing.T) {
 	}
 }
 
-// Losing Redis must not take the API offline: a nil limiter's
-// middleware is a pass-through.
 func TestNilRateLimiter_IsPassThrough(t *testing.T) {
 	var rl *RateLimiter
 
@@ -77,8 +73,6 @@ func TestNilRateLimiter_IsPassThrough(t *testing.T) {
 	}
 }
 
-// An unauthenticated request has no tenant to key on, so the tenant
-// limiter must let it past to the per-IP limiter rather than erroring.
 func TestTenantRateLimit_NoTenantInContext(t *testing.T) {
 	rl := &RateLimiter{limit: 1, window: time.Minute}
 

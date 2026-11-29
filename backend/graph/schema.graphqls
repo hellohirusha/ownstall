@@ -1,8 +1,5 @@
-# ─── SCALARS ─────────────────────────────────────────────────
 scalar Time
 scalar UUID
-
-# ─── TYPES ───────────────────────────────────────────────────
 
 type User {
   id: UUID!
@@ -29,17 +26,12 @@ type AuthPayload {
   user: User!
 }
 
-# ─── QUERIES ─────────────────────────────────────────────────
-
 type Query {
-  # Get the currently authenticated user
+
   me: User!
 
-  # Get tenant by subdomain (for public storefront)
   tenant(subdomain: String!): Tenant
 
-  # tenantId enables public storefront listings (forces active-only);
-  # authenticated admins omit it to list their own tenant's products
   products(tenantId: UUID, status: String): [Product!]!
   product(id: ID!): Product
   productBySlug(tenantId: UUID!, slug: String!): Product
@@ -47,35 +39,27 @@ type Query {
   orders(status: String): [Order!]!
   order(id: UUID!): Order
 
-  # Notify — auth required
   emailTemplates: [EmailTemplate!]!
   emailCampaigns: [EmailCampaign!]!
 
-  # Reply — auth required
   tickets(status: String, priority: String, search: String): [Ticket!]!
   ticket(id: UUID!): Ticket
   cannedResponses: [CannedResponse!]!
   supportMetrics: SupportMetrics!
 
-  # Manufacturing — auth required
   productionQueue(status: String): [ProductionQueueItem!]!
   productionStats: ProductionStats!
 
-  # Hire Me
-  # The authenticated user's own creator profile (null until created)
   myCreatorProfile: CreatorProfile
-  # Public profile for the storefront — userId omitted returns the
-  # tenant's first published profile
+
   creatorProfile(tenantId: UUID!, userId: UUID): CreatorProfile
-  # Booking with messages — auth required (creator or client)
+
   booking(id: UUID!): Booking
 
-  # AI — auth required
   aiStats: AIStats!
-  # Products that have never had AI copy generated
+
   productsMissingCopy: [ProductRef!]!
 
-  # AI — public (storefront "you might also like")
   recommendedProducts(
     tenantId: UUID!
     productId: UUID!
@@ -83,10 +67,8 @@ type Query {
   ): [RecommendedProduct!]!
 }
 
-# ─── MUTATIONS ───────────────────────────────────────────────
-
 type Mutation {
-  # Auth mutations — no auth required
+
   login(email: String!, password: String!): AuthPayload!
   signup(
     storeName: String!
@@ -95,7 +77,6 @@ type Mutation {
     password: String!
   ): AuthPayload!
 
-  # Admin mutations — auth required
   updateProfile(firstName: String, lastName: String): User!
 
   createProduct(input: CreateProductInput!): Product!
@@ -108,26 +89,19 @@ type Mutation {
     altText: String
   ): ProductImage!
 
-  # Notify — auth required
   createCampaign(input: CreateCampaignInput!): EmailCampaign!
-  # sendAt omitted = send on the scheduler's next tick
+
   scheduleCampaign(id: UUID!, sendAt: Time): EmailCampaign!
 
-  # Reply — auth required
   createTicket(input: CreateTicketInput!): Ticket!
   replyToTicket(ticketId: UUID!, body: String!, isInternal: Boolean!): TicketMessage!
   updateTicketStatus(ticketId: UUID!, status: String!): Ticket!
 
-  # Manufacturing — auth required
   advanceProductionStatus(queueId: UUID!, status: String!, machineId: String): ProductionQueueItem!
   simulateProduction: SimulateResult!
 
-  # Mobile — auth required
-  # Registers (or re-activates) an Expo push token for this device
   registerDeviceToken(token: String!, platform: String!): DeviceToken!
 
-  # Hire Me — auth required (creator side)
-  # Creates the profile on first call, updates it afterwards
   updateCreatorProfile(input: UpdateCreatorProfileInput!): CreatorProfile!
   createCreatorService(input: CreateServiceInput!): CreatorService!
   generateStripeOnboardingLink: StripeOnboardingLink!
@@ -137,18 +111,13 @@ type Mutation {
   completeBooking(id: UUID!): Booking!
   sendBookingMessage(bookingId: UUID!, body: String!): BookingMessage!
 
-  # Hire Me — public (storefront booking form)
   createBooking(input: CreateBookingInput!): BookingPayment!
 
-  # AI — auth required
-  # Returns three tone variants; the best is published automatically
-  # when it scores at or above the quality threshold
   generateProductCopy(productId: UUID!): [GeneratedCopy!]!
   indexAllProducts: IndexResult!
   processNewTickets: ProcessDraftsResult!
   analyzeProductImages(productId: UUID!): [ImageQAResult!]!
 
-  # AI — public (storefront A/B instrumentation)
   recordCopyImpression(
     tenantId: UUID!
     productId: UUID!
@@ -156,8 +125,6 @@ type Mutation {
     sessionId: String!
   ): Boolean!
 }
-
-# ─── PRODUCT TYPES ───────────────────────────────────────────
 
 type Product {
   id: UUID!
@@ -218,8 +185,6 @@ input UpdateProductInput {
   tags: [String!]
 }
 
-# ─── NOTIFY TYPES ────────────────────────────────────────────
-
 type EmailTemplate {
   id: UUID!
   name: String!
@@ -254,12 +219,9 @@ input CreateCampaignInput {
   templateId: UUID!
 }
 
-# ─── MANUFACTURING TYPES ─────────────────────────────────────
-
 type ProductionQueueItem {
   id: UUID!
-  # 'queued' | 'art_review' | 'printing' | 'cutting' |
-  # 'quality_check' | 'packaging' | 'shipped' | 'on_hold' | 'cancelled'
+
   status: String!
   priority: Int!
   machineId: String
@@ -285,12 +247,10 @@ type SimulateResult {
 
 type DeviceToken {
   id: UUID!
-  # 'ios' | 'android' | 'web'
+
   platform: String!
   isActive: Boolean!
 }
-
-# ─── HIRE ME TYPES ───────────────────────────────────────────
 
 type CreatorProfile {
   id: UUID!
@@ -301,7 +261,7 @@ type CreatorProfile {
   skills: [String!]!
   isAvailable: Boolean!
   hourlyRate: Float
-  # 'within_hour' | 'within_day' | 'within_week'
+
   responseTime: String!
   isPublished: Boolean!
   stripeOnboarded: Boolean!
@@ -313,7 +273,7 @@ type CreatorProfile {
   services: [CreatorService!]!
   portfolioItems: [PortfolioItem!]!
   reviews: [Review!]!
-  # Owner-only — other callers get an empty list
+
   bookings(status: String): [Booking!]!
   createdAt: Time!
 }
@@ -375,8 +335,7 @@ type BookingMessage {
 
 type BookingPayment {
   bookingId: UUID!
-  # Stripe PaymentIntent client secret — null when the creator
-  # has not connected Stripe yet
+
   clientSecret: String
   agreedPrice: Float!
   platformFee: Float!
@@ -418,8 +377,6 @@ input CreateBookingInput {
   agreedPrice: Float!
 }
 
-# ─── REPLY TYPES ─────────────────────────────────────────────
-
 type Ticket {
   id: UUID!
   number: Int!
@@ -429,20 +386,20 @@ type Ticket {
   customerEmail: String!
   customerName: String
   assigneeId: UUID
-  # Empty string when unassigned
+
   assigneeName: String!
   source: String!
-  # 'ok' | 'at_risk' | 'breached' | 'met' | 'none'
+
   slaStatus: String!
   slaFirstResponseAt: Time
   firstResponseAt: Time
   resolvedAt: Time
-  # AI draft fields populated on Day 8
+
   aiDraftBody: String
   aiDraftConfidence: Float
-  # Preview of the newest non-internal message (inbox list)
+
   latestMessage: String!
-  # Customer messages since the last staff reply
+
   unreadCount: Int!
   messages: [TicketMessage!]!
   createdAt: Time!
@@ -451,7 +408,7 @@ type Ticket {
 
 type TicketMessage {
   id: UUID!
-  # 'customer' | 'staff' | 'system' | 'ai'
+
   authorType: String!
   authorName: String
   authorEmail: String
@@ -469,12 +426,12 @@ type CannedResponse {
 
 type SupportMetrics {
   openTickets: Int!
-  # Averages over tickets that have a first response / resolution
+
   avgFirstResponseHours: Float!
   avgResolutionHours: Float!
-  # Fraction (0-1) of SLA-tracked tickets responded to late (or overdue now)
+
   slaBreachRate: Float!
-  # Last 7 days, oldest first
+
   ticketsByDay: [TicketsByDay!]!
   ticketsByStatus: [TicketsByStatus!]!
   ticketsByPriority: [TicketsByPriority!]!
@@ -526,18 +483,16 @@ type OrderItem {
   imageUrl: String
 }
 
-# ─── AI TYPES ────────────────────────────────────────────────
-
 type AIStats {
-  # False when no provider API key is configured
+
   enabled: Boolean!
   model: String!
-  # Month-to-date, read from ai_logs so it survives restarts
+
   totalRequests: Int!
   costUsd: Float!
   costLimitUsd: Float!
   costRemainingUsd: Float!
-  # True once the budget is spent — all AI calls fail fast
+
   circuitBreakerOpen: Boolean!
 
   copyGen: CopyGenStats!
@@ -556,7 +511,7 @@ type AutoReplyStats {
   autoSent: Int!
   avgConfidence: Float!
   ticketsMissingDraft: Int!
-  # Fraction (0-1) of drafted tickets resolved without a human reply
+
   deflectionRate: Float!
 }
 
@@ -579,7 +534,7 @@ type RecommendedProduct {
   slug: String!
   basePrice: Float!
   imageUrl: String
-  # Cosine similarity, 0-1, higher is more alike
+
   similarityScore: Float!
 }
 

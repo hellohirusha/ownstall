@@ -7,7 +7,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// SeedCannedResponses creates default quick-reply templates for a new tenant
 func SeedCannedResponses(ctx context.Context, db *pgxpool.Pool, tenantID string) error {
 	defaults := []struct {
 		Name     string

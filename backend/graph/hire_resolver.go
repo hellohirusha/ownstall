@@ -7,16 +7,12 @@ import (
 	"github.com/hellohirusha/ownstall/graph/model"
 )
 
-// creatorProfileColumns is the shared SELECT list for creator profiles.
 const creatorProfileColumns = `
     id, display_name, tagline, bio, avatar_url, skills, is_available,
     hourly_rate, response_time, is_published, stripe_onboarded,
     stripe_account_id, total_bookings, completed_bookings,
     avg_rating, total_reviews, created_at`
 
-// fetchCreatorProfile loads one profile matching cond (a WHERE clause over
-// creator_profiles columns) along with its services, portfolio and reviews.
-// Returns pgx.ErrNoRows-wrapped error when nothing matches.
 func (r *Resolver) fetchCreatorProfile(ctx context.Context, cond string, args ...interface{}) (*model.CreatorProfile, error) {
 	var p model.CreatorProfile
 	var id string
@@ -37,7 +33,6 @@ func (r *Resolver) fetchCreatorProfile(ctx context.Context, cond string, args ..
 		p.Skills = []string{}
 	}
 
-	// Services
 	p.Services = []*model.CreatorService{}
 	svcRows, err := r.DB.Query(ctx, `
         SELECT id, title, description, price, delivery_days, revisions, is_active
@@ -57,7 +52,6 @@ func (r *Resolver) fetchCreatorProfile(ctx context.Context, cond string, args ..
 		p.Services = append(p.Services, svc)
 	}
 
-	// Portfolio
 	p.PortfolioItems = []*model.PortfolioItem{}
 	pfRows, err := r.DB.Query(ctx, `
         SELECT id, title, description, image_url, project_url, tags, position
@@ -83,7 +77,6 @@ func (r *Resolver) fetchCreatorProfile(ctx context.Context, cond string, args ..
 		p.PortfolioItems = append(p.PortfolioItems, &item)
 	}
 
-	// Reviews (published only, newest first)
 	p.Reviews = []*model.Review{}
 	revRows, err := r.DB.Query(ctx, `
         SELECT id, reviewer_name, rating, body, created_at
@@ -120,15 +113,11 @@ func scanCreatorService(row interface{ Scan(dest ...any) error }) (*model.Creato
 	return &svc, nil
 }
 
-// bookingColumns is the shared SELECT list for bookings.
 const bookingColumns = `
     b.id, b.title, b.description, b.status, b.payment_status,
     b.agreed_price, b.platform_fee, b.creator_payout,
     b.client_email, b.client_name, b.delivered_at, b.completed_at, b.created_at`
 
-// scanBooking maps one booking row (selected with bookingColumns) onto the
-// generated GraphQL type. Nested service/profile/messages are loaded by the
-// Booking field resolvers, so they are correct in both single and list reads.
 func scanBooking(row interface{ Scan(dest ...any) error }) (*model.Booking, error) {
 	var b model.Booking
 	var id string
@@ -143,8 +132,6 @@ func scanBooking(row interface{ Scan(dest ...any) error }) (*model.Booking, erro
 	return &b, nil
 }
 
-// fetchBooking loads a tenant-owned booking. Its service, profile and
-// message thread are filled in by the Booking field resolvers on demand.
 func (r *Resolver) fetchBooking(ctx context.Context, tenantID, bookingID string) (*model.Booking, error) {
 	row := r.DB.QueryRow(ctx, `
         SELECT `+bookingColumns+`
@@ -155,7 +142,6 @@ func (r *Resolver) fetchBooking(ctx context.Context, tenantID, bookingID string)
 	return scanBooking(row)
 }
 
-// userIdentity returns the email and display name of a user
 func (r *Resolver) userIdentity(ctx context.Context, userID string) (string, string, error) {
 	var email, name string
 	err := r.DB.QueryRow(ctx, `

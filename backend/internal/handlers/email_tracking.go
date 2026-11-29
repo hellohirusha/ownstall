@@ -9,30 +9,24 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// EmailTrackingHandler receives engagement signals:
-// pixel loads from mail clients and delivery events from Resend.
 type EmailTrackingHandler struct {
 	DB *pgxpool.Pool
 }
 
-// trackingPixel is a 1x1 transparent GIF — the smallest valid image
-// a mail client will happily render.
 var trackingPixel = []byte{
-	0x47, 0x49, 0x46, 0x38, 0x39, 0x61, // "GIF89a"
-	0x01, 0x00, 0x01, 0x00, 0x80, 0x00, 0x00, // 1x1, global color table
-	0x00, 0x00, 0x00, 0xff, 0xff, 0xff, // black, white
-	0x21, 0xf9, 0x04, 0x01, 0x00, 0x00, 0x00, 0x00, // transparency extension
-	0x2c, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, // image descriptor
-	0x02, 0x02, 0x44, 0x01, 0x00, // image data
-	0x3b, // trailer
+	0x47, 0x49, 0x46, 0x38, 0x39, 0x61,
+	0x01, 0x00, 0x01, 0x00, 0x80, 0x00, 0x00,
+	0x00, 0x00, 0x00, 0xff, 0xff, 0xff,
+	0x21, 0xf9, 0x04, 0x01, 0x00, 0x00, 0x00, 0x00,
+	0x2c, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00,
+	0x02, 0x02, 0x44, 0x01, 0x00,
+	0x3b,
 }
 
-// HandleOpen serves the tracking pixel embedded in every email.
-// GET /webhooks/email/open?log_id=<uuid>
 func (h *EmailTrackingHandler) HandleOpen(w http.ResponseWriter, r *http.Request) {
 	logID := r.URL.Query().Get("log_id")
 	if logID != "" {
-		// Only move the status forward — never downgrade clicked back to opened
+
 		if _, err := h.DB.Exec(r.Context(), `
             UPDATE email_logs
             SET status = 'opened', opened_at = COALESCE(opened_at, NOW())
@@ -45,10 +39,9 @@ func (h *EmailTrackingHandler) HandleOpen(w http.ResponseWriter, r *http.Request
 	w.Header().Set("Content-Type", "image/gif")
 	w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate")
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(trackingPixel) // client may already be gone — nothing to do
+	_, _ = w.Write(trackingPixel)
 }
 
-// resendWebhookEvent is the shape Resend POSTs for email.* events
 type resendWebhookEvent struct {
 	Type string `json:"type"`
 	Data struct {
@@ -59,8 +52,6 @@ type resendWebhookEvent struct {
 	} `json:"data"`
 }
 
-// HandleResendWebhook processes delivery events from Resend.
-// POST /webhooks/resend
 func (h *EmailTrackingHandler) HandleResendWebhook(w http.ResponseWriter, r *http.Request) {
 	var event resendWebhookEvent
 	if err := json.NewDecoder(r.Body).Decode(&event); err != nil {
@@ -68,8 +59,6 @@ func (h *EmailTrackingHandler) HandleResendWebhook(w http.ResponseWriter, r *htt
 		return
 	}
 
-	// Always ACK with 200 below — Resend retries non-2xx responses,
-	// and a permanently failing event would retry forever.
 	if event.Data.EmailID == "" {
 		w.WriteHeader(http.StatusOK)
 		return
@@ -128,15 +117,13 @@ func (h *EmailTrackingHandler) HandleResendWebhook(w http.ResponseWriter, r *htt
 		h.suppress(ctx, event.Data.EmailID, "complaint")
 
 	default:
-		// email.sent, email.delivery_delayed, etc. — nothing to record
+
 	}
 
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write([]byte(`{"received":true}`))
 }
 
-// suppress adds the recipient of the given Resend message to the tenant's
-// suppression list, so the worker never emails them again.
 func (h *EmailTrackingHandler) suppress(ctx context.Context, resendID, reason string) {
 	if _, err := h.DB.Exec(ctx, `
         INSERT INTO email_suppressions (tenant_id, email, reason)

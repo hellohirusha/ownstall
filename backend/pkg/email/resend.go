@@ -11,7 +11,6 @@ import (
 	"time"
 )
 
-// ResendClient wraps the Resend API
 type ResendClient struct {
 	apiKey     string
 	httpClient *http.Client
@@ -50,13 +49,11 @@ type SendEmailResponse struct {
 	Error string `json:"message,omitempty"`
 }
 
-// Send dispatches a single email via the Resend API
 func (c *ResendClient) Send(ctx context.Context, req SendEmailRequest) (*SendEmailResponse, error) {
 	if c.apiKey == "" {
 		return nil, fmt.Errorf("RESEND_API_KEY is not set")
 	}
 
-	// Set from if not provided
 	if req.From == "" {
 		req.From = fmt.Sprintf("%s <%s>", c.fromName, c.fromEmail)
 	}
@@ -93,19 +90,15 @@ func (c *ResendClient) Send(ctx context.Context, req SendEmailRequest) (*SendEma
 	return &result, nil
 }
 
-// RenderTemplate renders a Go HTML template with the given data map
-// templateStr: HTML string with {{.VariableName}} placeholders
-// data: map of variable name to value
 func RenderTemplate(templateStr string, data map[string]string) (string, error) {
-	// Wrap data in a struct-like map for template access
+
 	tmpl, err := template.New("email").
-		Option("missingkey=zero"). // Empty string for missing keys instead of error
+		Option("missingkey=zero").
 		Parse(templateStr)
 	if err != nil {
 		return "", fmt.Errorf("template parse error: %w", err)
 	}
 
-	// Convert map[string]string to map[string]interface{} for template
 	tmplData := make(map[string]interface{})
 	for k, v := range data {
 		tmplData[k] = v
@@ -119,8 +112,6 @@ func RenderTemplate(templateStr string, data map[string]string) (string, error) 
 	return buf.String(), nil
 }
 
-// WrapWithLayout wraps email content in the base layout HTML
-// This gives all emails a consistent, professional look
 func WrapWithLayout(content, storeName, previewText string) string {
 	return fmt.Sprintf(`<!DOCTYPE html>
 <html lang="en">
@@ -128,19 +119,16 @@ func WrapWithLayout(content, storeName, previewText string) string {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>%s</title>
-    <!-- Preview text (shown in email client before opening) -->
     <span style="display:none;max-height:0;overflow:hidden;">%s</span>
 </head>
 <body style="margin:0;padding:0;background-color:#f5f5f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
     <table width="100%%" cellpadding="0" cellspacing="0" style="background:#f5f5f5;padding:40px 20px;">
         <tr>
             <td align="center">
-                <!-- Email container -->
                 <table width="600" cellpadding="0" cellspacing="0"
                        style="background:#ffffff;border-radius:12px;overflow:hidden;
                               box-shadow:0 2px 8px rgba(0,0,0,0.06);">
 
-                    <!-- Header -->
                     <tr>
                         <td style="background:#111111;padding:24px 40px;">
                             <p style="margin:0;color:#ffffff;font-size:20px;font-weight:700;">
@@ -149,14 +137,12 @@ func WrapWithLayout(content, storeName, previewText string) string {
                         </td>
                     </tr>
 
-                    <!-- Content -->
                     <tr>
                         <td style="padding:40px;">
                             %s
                         </td>
                     </tr>
 
-                    <!-- Footer -->
                     <tr>
                         <td style="background:#f9f9f9;padding:24px 40px;
                                    border-top:1px solid #eeeeee;">
@@ -172,10 +158,10 @@ func WrapWithLayout(content, storeName, previewText string) string {
     </table>
 </body>
 </html>`,
-		storeName,   // <title>
-		previewText, // preview text span
-		storeName,   // header logo/name
-		content,     // main email body
-		storeName,   // footer
+		storeName,
+		previewText,
+		storeName,
+		content,
+		storeName,
 	)
 }

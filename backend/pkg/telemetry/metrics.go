@@ -11,9 +11,6 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
-// Metric labels must stay low-cardinality: every distinct combination
-// is a separate time series held in memory and billed by the backend.
-// That is why paths are route patterns, never raw URLs.
 var (
 	HTTPRequestDuration = promauto.NewHistogramVec(prometheus.HistogramOpts{
 		Name:    "http_request_duration_seconds",
@@ -26,9 +23,6 @@ var (
 		Help: "Total HTTP requests",
 	}, []string{"method", "path", "status_code"})
 
-	// Business metrics. tenant_id is deliberately absent: it is
-	// unbounded, and a per-tenant breakdown belongs in the database,
-	// not in a metrics label.
 	OrdersTotal = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "orders_total",
 		Help: "Orders by status",
@@ -55,8 +49,6 @@ var (
 		Help: "Production queue transitions by stage",
 	}, []string{"stage"})
 
-	// AI metrics mirror what ai_logs already records, so a dashboard
-	// can alert on spend without querying Postgres.
 	AIRequestsTotal = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "ai_requests_total",
 		Help: "AI API requests by feature and outcome",
@@ -70,7 +62,7 @@ var (
 
 	AICostUSDTotal = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "ai_cost_usd_total",
-		Help: "AI API cost in USD",
+		Help: "Estimated AI token usage value in USD; not provider billing",
 	}, []string{"feature"})
 
 	QueueDepth = promauto.NewGaugeVec(prometheus.GaugeOpts{
@@ -84,7 +76,6 @@ var (
 	}, []string{"scope"})
 )
 
-// MetricsMiddleware records duration and count for every request.
 func MetricsMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
@@ -92,8 +83,6 @@ func MetricsMiddleware(next http.Handler) http.Handler {
 
 		next.ServeHTTP(wrapped, r)
 
-		// Read the route pattern only after the handler has run — chi
-		// fills it in during routing, so it is empty before this point.
 		path := routePattern(r)
 		status := strconv.Itoa(wrapped.statusCode)
 
@@ -103,10 +92,6 @@ func MetricsMiddleware(next http.Handler) http.Handler {
 	})
 }
 
-// routePattern returns chi's route template ("/api/products/{id}"),
-// which keeps one series per route instead of one per URL. Requests
-// that matched no route collapse into a single "unmatched" bucket so a
-// scanner probing random paths cannot inflate the series count.
 func routePattern(r *http.Request) string {
 	if rctx := chi.RouteContext(r.Context()); rctx != nil {
 		if pattern := rctx.RoutePattern(); pattern != "" {
@@ -116,14 +101,10 @@ func routePattern(r *http.Request) string {
 	return "unmatched"
 }
 
-// MetricsHandler serves the Prometheus exposition endpoint.
 func MetricsHandler() http.Handler {
 	return promhttp.Handler()
 }
 
-// ObserveAICall records one AI call. Counters here reset when the
-// process restarts, which is expected: dashboards should use rate()
-// and increase(), and ai_logs remains the durable record.
 func ObserveAICall(feature string, success bool, costUSD float64, duration time.Duration) {
 	AIRequestsTotal.WithLabelValues(feature, strconv.FormatBool(success)).Inc()
 	AIRequestDuration.WithLabelValues(feature).Observe(duration.Seconds())

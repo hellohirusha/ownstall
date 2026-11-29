@@ -40,16 +40,13 @@ type UploadResult struct {
 	Bytes    int    `json:"bytes"`
 }
 
-// UploadImage uploads an image file to Cloudinary
-// folder: "products/tenant_id" organizes uploads by tenant
 func (c *CloudinaryService) UploadImage(ctx context.Context, file io.Reader, folder string) (*UploadResult, error) {
-	// Read file into buffer (needed for multipart form)
+
 	buf, err := io.ReadAll(file)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read file: %w", err)
 	}
 
-	// Build signed request parameters
 	timestamp := strconv.FormatInt(time.Now().Unix(), 10)
 	params := map[string]string{
 		"folder":    folder,
@@ -58,11 +55,9 @@ func (c *CloudinaryService) UploadImage(ctx context.Context, file io.Reader, fol
 
 	signature := c.sign(params)
 
-	// Build multipart form
 	var body bytes.Buffer
 	writer := multipart.NewWriter(&body)
 
-	// Add file
 	part, err := writer.CreateFormFile("file", "image")
 	if err != nil {
 		return nil, err
@@ -71,7 +66,6 @@ func (c *CloudinaryService) UploadImage(ctx context.Context, file io.Reader, fol
 		return nil, fmt.Errorf("failed to write file to form: %w", err)
 	}
 
-	// Add parameters
 	for k, v := range params {
 		if err := writer.WriteField(k, v); err != nil {
 			return nil, fmt.Errorf("failed to write field %s: %w", k, err)
@@ -87,7 +81,6 @@ func (c *CloudinaryService) UploadImage(ctx context.Context, file io.Reader, fol
 		return nil, fmt.Errorf("failed to finalize form: %w", err)
 	}
 
-	// Upload to Cloudinary
 	url := fmt.Sprintf("https://api.cloudinary.com/v1_1/%s/image/upload", c.CloudName)
 	req, err := http.NewRequestWithContext(ctx, "POST", url, &body)
 	if err != nil {
@@ -113,8 +106,6 @@ func (c *CloudinaryService) UploadImage(ctx context.Context, file io.Reader, fol
 	return &result, nil
 }
 
-// GeneratePresignedURL creates a signed URL for direct browser uploads
-// (avoids routing large files through your backend)
 func (c *CloudinaryService) GeneratePresignedURL(folder string) map[string]string {
 	timestamp := strconv.FormatInt(time.Now().Unix(), 10)
 	params := map[string]string{
@@ -131,9 +122,8 @@ func (c *CloudinaryService) GeneratePresignedURL(folder string) map[string]strin
 	}
 }
 
-// sign generates HMAC-SHA1 signature for Cloudinary API calls
 func (c *CloudinaryService) sign(params map[string]string) string {
-	// Sort params alphabetically and concatenate
+
 	keys := make([]string, 0, len(params))
 	for k := range params {
 		keys = append(keys, k)
@@ -145,8 +135,6 @@ func (c *CloudinaryService) sign(params map[string]string) string {
 		parts = append(parts, fmt.Sprintf("%s=%s", k, params[k]))
 	}
 
-	// Cloudinary expects a plain SHA-1 digest of the serialized params
-	// concatenated with the API secret (not an HMAC)
 	stringToSign := strings.Join(parts, "&") + c.APISecret
 
 	sum := sha1.Sum([]byte(stringToSign))

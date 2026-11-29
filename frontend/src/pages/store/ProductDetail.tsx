@@ -47,7 +47,7 @@ const GET_TENANT = gql`
 `;
 
 export function ProductDetailPage() {
-  const { subdomain, slug } = useParams<{ subdomain: string; slug: string }>();
+  const { subdomain, slug } = useParams<{ subdomain: string; slug: string; }>();
   const navigate = useNavigate();
   const { addItem, totalItems } = useCart();
 
@@ -55,16 +55,16 @@ export function ProductDetailPage() {
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [added, setAdded] = useState(false);
 
-  // Resolve the store from the /store/:subdomain/... path segment
+
   const { data: tenantData, loading: tenantLoading } = useQuery<{
-    tenant?: { id: string };
+    tenant?: { id: string; };
   }>(GET_TENANT, {
     variables: { subdomain },
     skip: !subdomain,
   });
   const tenantId = tenantData?.tenant?.id ?? "";
 
-  const { data, loading: productLoading } = useQuery<{ productBySlug: any }>(
+  const { data, loading: productLoading } = useQuery<{ productBySlug: any; }>(
     GET_PRODUCT,
     {
       variables: { tenantId, slug },
@@ -73,7 +73,7 @@ export function ProductDetailPage() {
   );
   const loading = tenantLoading || productLoading;
 
-  // Auto-select first in-stock variant once the product loads
+
   useEffect(() => {
     const first = data?.productBySlug?.variants?.find((v: any) => v.isInStock);
     if (first) setSelectedVariantId(first.id);
@@ -124,7 +124,7 @@ export function ProductDetailPage() {
     );
   }
 
-  // Group variants by option — builds the variant selector UI
+
   const option1Values = [
     ...new Set(
       product.variants
@@ -138,7 +138,7 @@ export function ProductDetailPage() {
 
   return (
     <div className="max-w-5xl mx-auto px-4 py-8">
-      {/* Back button + cart */}
+
       <div className="flex items-center justify-between mb-6">
         <button
           onClick={() => navigate(-1)}
@@ -158,7 +158,7 @@ export function ProductDetailPage() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-10">
-        {/* Images */}
+
         <div className="space-y-3">
           <div className="aspect-square bg-gray-50 rounded-2xl overflow-hidden">
             {product.images[selectedImageIndex] ? (
@@ -191,13 +191,13 @@ export function ProductDetailPage() {
           )}
         </div>
 
-        {/* Product info */}
+
         <div>
           <h1 className="text-3xl font-bold text-gray-900 mb-2">
             {product.name}
           </h1>
 
-          {/* Price */}
+
           <div className="flex items-baseline gap-3 mb-6">
             <span className="text-3xl font-bold text-gray-900">
               ${displayPrice.toFixed(2)}
@@ -214,7 +214,7 @@ export function ProductDetailPage() {
             )}
           </div>
 
-          {/* Variant selector */}
+
           {option1Values.length > 0 && (
             <div className="mb-6">
               <p className="text-sm font-medium text-gray-700 mb-2">
@@ -237,12 +237,11 @@ export function ProductDetailPage() {
                       disabled={!inStock}
                       className={`
                         px-4 py-2 rounded-lg border text-sm font-medium transition-all
-                        ${
-                          isSelected
-                            ? "border-brand-600 bg-brand-50 text-brand-700"
-                            : inStock
-                              ? "border-gray-200 hover:border-gray-300 text-gray-700"
-                              : "border-gray-100 text-gray-300 cursor-not-allowed line-through"
+                        ${isSelected
+                          ? "border-brand-600 bg-brand-50 text-brand-700"
+                          : inStock
+                            ? "border-gray-200 hover:border-gray-300 text-gray-700"
+                            : "border-gray-100 text-gray-300 cursor-not-allowed line-through"
                         }
                       `}
                     >
@@ -254,7 +253,7 @@ export function ProductDetailPage() {
             </div>
           )}
 
-          {/* Stock status */}
+
           {selectedVariant && (
             <p
               className={`text-sm mb-6 ${selectedVariant.isInStock ? "text-green-600" : "text-red-500"}`}
@@ -267,19 +266,18 @@ export function ProductDetailPage() {
             </p>
           )}
 
-          {/* Add to cart button */}
+
           <button
             onClick={handleAddToCart}
             disabled={!selectedVariant?.isInStock || added}
             className={`
               w-full py-4 rounded-xl font-semibold text-lg transition-all
               flex items-center justify-center gap-2
-              ${
-                added
-                  ? "bg-brand-600 text-white"
-                  : selectedVariant?.isInStock
-                    ? "bg-gray-900 hover:bg-gray-800 text-white"
-                    : "bg-gray-100 text-gray-400 cursor-not-allowed"
+              ${added
+                ? "bg-brand-600 text-white"
+                : selectedVariant?.isInStock
+                  ? "bg-gray-900 hover:bg-gray-800 text-white"
+                  : "bg-gray-100 text-gray-400 cursor-not-allowed"
               }
             `}
           >
@@ -296,7 +294,7 @@ export function ProductDetailPage() {
             )}
           </button>
 
-          {/* Description */}
+
           {product.description && (
             <div className="mt-8 pt-8 border-t border-gray-100">
               <h3 className="font-semibold text-gray-900 mb-3">Description</h3>

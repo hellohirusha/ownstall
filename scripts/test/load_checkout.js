@@ -1,39 +1,9 @@
-// Ownstall checkout load test.
-//
-// Two scenarios run against separate thresholds, because they measure
-// different things and averaging them would hide both:
-//
-//   catalogue — the public storefront read path. GraphQL, Postgres, RLS
-//               policy evaluation, and nothing else. This is the number
-//               that reflects this codebase.
-//
-//   checkout  — POST /api/checkout/session, which writes a pending order
-//               and then calls Stripe's API. Its latency is mostly
-//               Stripe's, and Stripe test mode rate-limits well below
-//               where our own system would break, so it runs at a much
-//               lower rate and is reported separately. Quoting the two
-//               together would be quoting Stripe's p95 as ours.
-//
-// Setup creates ONE tenant and reuses its token across every VU. The
-// obvious alternative — signing up per iteration — benchmarks bcrypt
-// (cost 12, ~250ms of CPU per signup) and leaves a tenant row per
-// iteration in the database.
-//
-// Usage:
-//   k6 run scripts/test/load_checkout.js --env BASE_URL=https://ownstall.up.railway.app
-//
-// The per-IP rate limiter (RATE_LIMIT_REQUESTS, default 300/min) will
-// throttle this well before the database does. Raise it for the run and
-// put it back afterwards.
-
 import http from "k6/http";
 import { check, sleep } from "k6";
 import { Rate, Trend, Counter } from "k6/metrics";
 
 const BASE_URL = (__ENV.BASE_URL || "http://localhost:8080").replace(/\/$/, "");
 
-// Orders created by this test are tagged so cleanup can find them.
-// Keep in sync with backend/scripts/cleanup_loadtest.go.
 const LOADTEST_EMAIL_PREFIX = "loadtest+";
 
 const catalogueOK = new Rate("catalogue_success");
@@ -58,8 +28,6 @@ export const options = {
     checkout: {
       executor: "constant-arrival-rate",
       exec: "checkoutSession",
-      // Deliberately modest: every iteration creates a real Stripe test
-      // session, and Stripe rate-limits test mode.
       rate: 2,
       timeUnit: "1s",
       duration: "3m",
@@ -71,16 +39,12 @@ export const options = {
   },
 
   thresholds: {
-    // Our own read path. This is the honest latency number.
     "http_req_duration{scenario:catalogue}": ["p(95)<800"],
     catalogue_success: ["rate>0.99"],
 
-    // Includes a synchronous Stripe API call, so the bar is looser and
-    // the number is not comparable to the one above.
     "http_req_duration{scenario:checkout}": ["p(95)<3000"],
     checkout_success: ["rate>0.95"],
 
-    // A 429 here means the rate limiter was not raised for the run.
     "http_req_failed{scenario:catalogue}": ["rate<0.01"],
   },
 };
@@ -99,7 +63,6 @@ function graphql(query, variables, token, tags) {
   );
 }
 
-// ── setup: one tenant, one published product, shared by every VU ──
 
 export function setup() {
   const stamp = Date.now();
@@ -119,7 +82,7 @@ export function setup() {
   if (signup.status !== 201) {
     throw new Error(
       `setup: signup returned ${signup.status}: ${signup.body}. ` +
-        `If this is 429, raise RATE_LIMIT_REQUESTS before running.`,
+      `If this is 429, raise RATE_LIMIT_REQUESTS before running.`,
     );
   }
 
@@ -157,7 +120,6 @@ export function setup() {
     throw new Error("setup: product was created with no variant to buy");
   }
 
-  // Publish it, or the storefront query returns nothing.
   const published = graphql(
     `mutation Publish($id: UUID!) { publishProduct(id: $id) { id status } }`,
     { id: product.id },
@@ -172,12 +134,10 @@ export function setup() {
   return { token, tenantId, subdomain, variantId, slug: product.slug };
 }
 
-// ── scenario: public storefront reads ─────────────────────────
 
 export function catalogueBrowse(data) {
   const tags = { scenario: "catalogue" };
 
-  // Anonymous, exactly as a shopper hits it.
   const list = graphql(
     `query Storefront($tenantId: UUID!) {
        products(tenantId: $tenantId, status: "active") {
@@ -220,7 +180,6 @@ export function catalogueBrowse(data) {
   sleep(1);
 }
 
-// ── scenario: checkout session creation (calls Stripe) ────────
 
 export function checkoutSession(data) {
   const started = Date.now();
@@ -229,7 +188,6 @@ export function checkoutSession(data) {
     `${BASE_URL}/api/checkout/session`,
     JSON.stringify({
       items: [{ variant_id: data.variantId, quantity: 1 }],
-      // Tagged so cleanup can find every order this test created.
       customer_email: `${LOADTEST_EMAIL_PREFIX}${__VU}_${__ITER}@ownstall.test`,
     }),
     {
@@ -265,7 +223,7 @@ export function checkoutSession(data) {
 export function teardown(data) {
   console.log(
     `\nLoad test finished. It left a tenant and its orders behind.\n` +
-      `Clean up with:\n` +
-      `  cd backend && go run scripts/cleanup_loadtest.go --subdomain ${data.subdomain}\n`,
+    `Clean up with:\n` +
+    `  cd backend && go run scripts/cleanup_loadtest.go --subdomain ${data.subdomain}\n`,
   );
 }

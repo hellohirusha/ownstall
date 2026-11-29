@@ -14,7 +14,6 @@ type BookingService struct {
 	EmailService  *EmailService
 }
 
-// CreateBooking initiates a booking and creates a PaymentIntent
 type CreateBookingInput struct {
 	TenantID     string
 	ProfileID    string
@@ -30,20 +29,18 @@ type CreateBookingInput struct {
 
 type BookingWithPayment struct {
 	BookingID     string
-	ClientSecret  string // Stripe PaymentIntent client secret for frontend
+	ClientSecret  string
 	AgreedPrice   float64
 	PlatformFee   float64
 	CreatorPayout float64
 }
 
 func (s *BookingService) CreateBooking(ctx context.Context, input CreateBookingInput) (*BookingWithPayment, error) {
-	// Calculate fees
+
 	platformFeePercent := 0.10
 	platformFee := input.AgreedPrice * platformFeePercent
 	creatorPayout := input.AgreedPrice - platformFee
 
-	// Look up creator's Stripe account — the tenant filter also verifies
-	// the profile actually belongs to the tenant being booked against
 	var stripeAccountID string
 	err := s.DB.QueryRow(ctx, `
         SELECT COALESCE(stripe_account_id, '')
@@ -58,10 +55,9 @@ func (s *BookingService) CreateBooking(ctx context.Context, input CreateBookingI
 	if err != nil {
 		return nil, err
 	}
-	// Rollback is a no-op after a successful commit
+
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	// Create the booking record
 	var bookingID string
 	err = tx.QueryRow(ctx, `
         INSERT INTO bookings (
@@ -80,7 +76,6 @@ func (s *BookingService) CreateBooking(ctx context.Context, input CreateBookingI
 		return nil, fmt.Errorf("failed to create booking: %w", err)
 	}
 
-	// Keep the denormalized profile stat in step with the new booking
 	_, err = tx.Exec(ctx, `
         UPDATE creator_profiles
         SET total_bookings = total_bookings + 1
@@ -94,7 +89,6 @@ func (s *BookingService) CreateBooking(ctx context.Context, input CreateBookingI
 		return nil, err
 	}
 
-	// Create Stripe PaymentIntent (after DB commit, not inside transaction)
 	var clientSecret string
 	if stripeAccountID != "" {
 		piID, secret, err := s.StripeConnect.CreateBookingPayment(
@@ -102,7 +96,7 @@ func (s *BookingService) CreateBooking(ctx context.Context, input CreateBookingI
 			stripeAccountID, input.ClientEmail,
 		)
 		if err != nil {
-			// Non-fatal: booking exists, payment can be retried
+
 			fmt.Printf("WARNING: Stripe PaymentIntent failed for booking %s: %v\n", bookingID, err)
 		} else {
 			clientSecret = secret
@@ -114,7 +108,7 @@ func (s *BookingService) CreateBooking(ctx context.Context, input CreateBookingI
 			}
 		}
 	} else {
-		// Creator hasn't connected Stripe yet — invoice manually
+
 		fmt.Printf("Creator %s has no Stripe account. Booking %s created without payment.\n",
 			input.ProfileID, bookingID)
 	}
@@ -128,7 +122,6 @@ func (s *BookingService) CreateBooking(ctx context.Context, input CreateBookingI
 	}, nil
 }
 
-// AcceptBooking — creator accepts a pending booking
 func (s *BookingService) AcceptBooking(ctx context.Context, tenantID, bookingID, creatorUserID string) error {
 	result, err := s.DB.Exec(ctx, `
         UPDATE bookings b
@@ -151,7 +144,6 @@ func (s *BookingService) AcceptBooking(ctx context.Context, tenantID, bookingID,
 	return nil
 }
 
-// DeclineBooking — creator turns down a pending booking
 func (s *BookingService) DeclineBooking(ctx context.Context, tenantID, bookingID, creatorUserID string) error {
 	result, err := s.DB.Exec(ctx, `
         UPDATE bookings b
@@ -171,8 +163,6 @@ func (s *BookingService) DeclineBooking(ctx context.Context, tenantID, bookingID
 		return fmt.Errorf("booking not found, not yours, or no longer pending")
 	}
 
-	// The booking never went ahead, so it should not count toward the
-	// creator's booking total (incremented when the request came in)
 	if _, err := s.DB.Exec(ctx, `
         UPDATE creator_profiles cp
         SET total_bookings = GREATEST(cp.total_bookings - 1, 0)
@@ -185,7 +175,6 @@ func (s *BookingService) DeclineBooking(ctx context.Context, tenantID, bookingID
 	return nil
 }
 
-// DeliverBooking — creator marks work as delivered
 func (s *BookingService) DeliverBooking(ctx context.Context, tenantID, bookingID, creatorUserID string) error {
 	result, err := s.DB.Exec(ctx, `
         UPDATE bookings b
@@ -208,7 +197,6 @@ func (s *BookingService) DeliverBooking(ctx context.Context, tenantID, bookingID
 	return nil
 }
 
-// CompleteBooking — client approves delivery and triggers payout
 func (s *BookingService) CompleteBooking(ctx context.Context, tenantID, bookingID, clientEmail string) error {
 	var booking struct {
 		Status string
@@ -231,9 +219,6 @@ func (s *BookingService) CompleteBooking(ctx context.Context, tenantID, bookingI
 		return fmt.Errorf("booking must be delivered before it can be completed")
 	}
 
-	// Release escrow to creator. When there's nothing to release (creator
-	// not onboarded, no payment) the booking still completes — the payout
-	// stays pending and can be retried once Stripe is connected.
 	if err := s.StripeConnect.ReleaseEscrow(ctx, bookingID); err != nil {
 		fmt.Printf("WARNING: escrow release failed for booking %s: %v\n", bookingID, err)
 
@@ -246,7 +231,6 @@ func (s *BookingService) CompleteBooking(ctx context.Context, tenantID, bookingI
 		}
 	}
 
-	// Update creator stats
 	if _, err := s.DB.Exec(ctx, `
         UPDATE creator_profiles cp
         SET completed_bookings = completed_bookings + 1
@@ -259,7 +243,6 @@ func (s *BookingService) CompleteBooking(ctx context.Context, tenantID, bookingI
 	return nil
 }
 
-// SubmitReview — client leaves a review after completion
 type SubmitReviewInput struct {
 	TenantID      string
 	BookingID     string
@@ -270,7 +253,7 @@ type SubmitReviewInput struct {
 }
 
 func (s *BookingService) SubmitReview(ctx context.Context, input SubmitReviewInput) error {
-	// Verify booking is completed by this client
+
 	var profileID string
 	err := s.DB.QueryRow(ctx, `
         SELECT profile_id FROM bookings
@@ -282,7 +265,6 @@ func (s *BookingService) SubmitReview(ctx context.Context, input SubmitReviewInp
 		return fmt.Errorf("booking not found or not completed: %w", err)
 	}
 
-	// Insert review
 	_, err = s.DB.Exec(ctx, `
         INSERT INTO reviews (booking_id, profile_id, reviewer_email, reviewer_name, rating, body)
         VALUES ($1, $2, $3, $4, $5, $6)
@@ -293,7 +275,6 @@ func (s *BookingService) SubmitReview(ctx context.Context, input SubmitReviewInp
 		return err
 	}
 
-	// Recalculate avg rating on profile
 	_, err = s.DB.Exec(ctx, `
         UPDATE creator_profiles
         SET avg_rating = (

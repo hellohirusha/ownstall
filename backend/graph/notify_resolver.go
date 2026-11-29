@@ -7,10 +7,6 @@ import (
 	"github.com/hellohirusha/ownstall/graph/model"
 )
 
-// campaignColumns is the shared SELECT list for email campaigns.
-// delivered/opened/clicked are live aggregates from email_logs (the
-// tracking endpoints update logs, not the campaign counters), while
-// sent_count comes from the campaign row (the worker increments it).
 const campaignColumns = `
     c.id, c.name, c.subject, c.template_id, c.status, c.recipient_type,
     c.recipient_count, c.sent_count,
@@ -22,8 +18,6 @@ const campaignColumns = `
      WHERE l.campaign_id = c.id AND l.status = 'clicked'),
     c.scheduled_at, c.started_at, c.completed_at, c.created_at`
 
-// scanCampaign maps one campaign row (selected with campaignColumns)
-// onto the generated GraphQL type.
 func scanCampaign(row interface{ Scan(dest ...any) error }) (*model.EmailCampaign, error) {
 	var c model.EmailCampaign
 	var id string
@@ -44,7 +38,6 @@ func scanCampaign(row interface{ Scan(dest ...any) error }) (*model.EmailCampaig
 	return &c, nil
 }
 
-// fetchCampaign loads a single tenant-owned campaign by id.
 func (r *Resolver) fetchCampaign(ctx context.Context, tenantID, id string) (*model.EmailCampaign, error) {
 	row := r.DB.QueryRow(ctx, `
         SELECT `+campaignColumns+`

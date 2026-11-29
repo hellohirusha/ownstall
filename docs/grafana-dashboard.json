@@ -213,7 +213,7 @@
     {
       "id": 14,
       "type": "stat",
-      "title": "AI spend (24h)",
+      "title": "AI estimated usage value (24h)",
       "description": "Mirrors ai_logs.cost_usd. The circuit breaker opens on the database figure; this is the same number in alertable form.",
       "gridPos": { "h": 5, "w": 6, "x": 0, "y": 21 },
       "targets": [
@@ -242,7 +242,7 @@
     {
       "id": 15,
       "type": "timeseries",
-      "title": "AI cost rate by feature",
+      "title": "AI estimated usage value rate by feature",
       "gridPos": { "h": 5, "w": 6, "x": 6, "y": 21 },
       "targets": [
         {

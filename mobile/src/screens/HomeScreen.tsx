@@ -20,7 +20,6 @@ import {
 } from "../lib/offline";
 import { colors } from "../theme";
 
-// The API's orders query takes no limit argument — trim client-side
 const GET_HOME_DATA = gql`
   query GetHomeData {
     products(status: "active") {
@@ -55,13 +54,11 @@ export function HomeScreen({ navigation }: any) {
 
   const [cached, setCached] = useState<{ products: any[]; orders: any[] } | null>(null);
 
-  // Keep the offline copy fresh whenever a fetch succeeds
   useEffect(() => {
     if (data?.products) void cacheProducts(data.products);
     if (data?.orders) void cacheOrders(data.orders);
   }, [data]);
 
-  // No network and nothing in the Apollo cache — fall back to disk
   useEffect(() => {
     if (error && !data) {
       Promise.all([getCachedProducts(), getCachedOrders()]).then(
@@ -83,7 +80,6 @@ export function HomeScreen({ navigation }: any) {
         }
         showsVerticalScrollIndicator={false}
       >
-        {/* Header */}
         <View style={styles.header}>
           <View>
             <Text style={styles.greeting}>Good morning 👋</Text>
@@ -100,7 +96,6 @@ export function HomeScreen({ navigation }: any) {
           </View>
         )}
 
-        {/* Recent orders */}
         {recentOrders.length > 0 && (
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Recent orders</Text>
@@ -132,7 +127,6 @@ export function HomeScreen({ navigation }: any) {
           </View>
         )}
 
-        {/* Products grid */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Products</Text>
           {products.length === 0 && !loading ? (

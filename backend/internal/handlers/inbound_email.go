@@ -14,15 +14,11 @@ import (
 	"github.com/hellohirusha/ownstall/internal/services"
 )
 
-// InboundEmailHandler turns customer emails forwarded by Resend
-// inbound routing into support tickets.
 type InboundEmailHandler struct {
 	DB            *pgxpool.Pool
 	TicketService *services.TicketService
 }
 
-// HandleInboundEmail processes emails forwarded by Resend inbound routing
-// POST /webhooks/email/inbound
 func (h *InboundEmailHandler) HandleInboundEmail(w http.ResponseWriter, r *http.Request) {
 	var payload struct {
 		From    string `json:"from"`
@@ -41,21 +37,15 @@ func (h *InboundEmailHandler) HandleInboundEmail(w http.ResponseWriter, r *http.
 		return
 	}
 
-	// Extract customer name and email from "From" header
-	// Format: "John Doe <john@example.com>" or just "john@example.com"
 	customerName, customerEmail := parseEmailAddress(payload.From)
 
-	// Determine which tenant this email is for based on the "To" address
-	// e.g. support@myteststore.ownstall.app → subdomain = myteststore
 	tenantID := h.lookupTenantByEmailAddress(r.Context(), payload.To)
 	if tenantID == "" {
-		// No tenant found — silently discard
+
 		w.WriteHeader(http.StatusOK)
 		return
 	}
 
-	// Pull threading headers: Message-ID identifies this email,
-	// In-Reply-To points at the message the customer replied to
 	var messageID, inReplyTo string
 	for _, hdr := range payload.Headers {
 		switch strings.ToLower(hdr.Name) {
@@ -67,7 +57,7 @@ func (h *InboundEmailHandler) HandleInboundEmail(w http.ResponseWriter, r *http.
 	}
 
 	if inReplyTo != "" {
-		// Check if we have a message with this email ID
+
 		var existingTicketID string
 		err := h.DB.QueryRow(r.Context(), `
             SELECT ticket_id FROM ticket_messages
@@ -81,7 +71,7 @@ func (h *InboundEmailHandler) HandleInboundEmail(w http.ResponseWriter, r *http.
 		}
 
 		if existingTicketID != "" {
-			// Add as a reply to existing ticket
+
 			if _, err := h.DB.Exec(r.Context(), `
                 INSERT INTO ticket_messages
                     (ticket_id, author_type, author_email, author_name, body,
@@ -94,7 +84,6 @@ func (h *InboundEmailHandler) HandleInboundEmail(w http.ResponseWriter, r *http.
 				return
 			}
 
-			// Reopen ticket if it was resolved
 			if _, err := h.DB.Exec(r.Context(), `
                 UPDATE tickets
                 SET status = 'open', updated_at = NOW()
@@ -108,7 +97,6 @@ func (h *InboundEmailHandler) HandleInboundEmail(w http.ResponseWriter, r *http.
 		}
 	}
 
-	// Create a new ticket
 	body := payload.Text
 	if body == "" {
 		body = "No text content (HTML email)"
@@ -128,8 +116,6 @@ func (h *InboundEmailHandler) HandleInboundEmail(w http.ResponseWriter, r *http.
 		return
 	}
 
-	// Record this email's Message-ID on the opening message so future
-	// customer replies (In-Reply-To) thread onto this ticket
 	if messageID != "" && len(ticket.Messages) > 0 {
 		if _, err := h.DB.Exec(r.Context(), `
             UPDATE ticket_messages SET email_message_id = $1 WHERE id = $2
@@ -152,8 +138,6 @@ func parseEmailAddress(raw string) (name, email string) {
 	return
 }
 
-// lookupTenantByEmailAddress maps an inbound "To" address to a tenant.
-// support@myteststore.ownstall.app → subdomain = myteststore
 func (h *InboundEmailHandler) lookupTenantByEmailAddress(ctx context.Context, to string) string {
 	_, address := parseEmailAddress(to)
 	parts := strings.Split(address, "@")
@@ -177,7 +161,7 @@ func (h *InboundEmailHandler) lookupTenantByEmailAddress(ctx context.Context, to
 }
 
 func cleanEmailBody(text string) string {
-	// Remove quoted reply sections (lines starting with ">")
+
 	lines := strings.Split(text, "\n")
 	var clean []string
 	for _, line := range lines {
@@ -188,8 +172,6 @@ func cleanEmailBody(text string) string {
 	return strings.TrimSpace(strings.Join(clean, "\n"))
 }
 
-// nullableHeader keeps the email_message_id column NULL (not '')
-// when the header is missing, so the unique-ish lookups stay clean
 func nullableHeader(s string) interface{} {
 	if s == "" {
 		return nil

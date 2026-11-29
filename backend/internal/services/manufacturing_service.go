@@ -23,7 +23,6 @@ type ManufacturingService struct {
 	DB *pgxpool.Pool
 }
 
-// ProductionStats summarises pipeline throughput for the dashboard
 type ProductionStats struct {
 	TotalInProduction int
 	TotalShipped      int
@@ -32,13 +31,11 @@ type ProductionStats struct {
 	TodayShipped      int
 }
 
-// productionStages is the happy-path order of the pipeline
 var productionStages = []string{
 	"art_review", "printing", "cutting",
 	"quality_check", "packaging", "shipped",
 }
 
-// stageTimestampColumn maps a stage to the column stamped on entry
 var stageTimestampColumn = map[string]string{
 	"art_review":    "art_review_at",
 	"printing":      "printing_at",
@@ -48,14 +45,10 @@ var stageTimestampColumn = map[string]string{
 	"shipped":       "shipped_at",
 }
 
-// webhookClient bounds outbound webhook calls so a slow endpoint
-// cannot pile up goroutines
 var webhookClient = &http.Client{Timeout: 10 * time.Second}
 
-// EnqueueOrder adds a paid order to the production queue.
-// Called from the Stripe webhook handler when order.status → 'paid'.
 func (s *ManufacturingService) EnqueueOrder(ctx context.Context, tenantID, orderID string) error {
-	// Calculate estimated completion based on current capacity
+
 	estimatedCompletion := s.calculateEstimatedCompletion(ctx, tenantID)
 
 	var queueID string
@@ -68,13 +61,12 @@ func (s *ManufacturingService) EnqueueOrder(ctx context.Context, tenantID, order
     `, tenantID, orderID, estimatedCompletion).Scan(&queueID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			// Already queued — enqueueing twice is not an error
+
 			return nil
 		}
 		return fmt.Errorf("failed to enqueue order %s: %w", orderID, err)
 	}
 
-	// Reserve capacity on the estimated completion date
 	if _, err := s.DB.Exec(ctx, `
         INSERT INTO production_capacity (tenant_id, date, max_orders, current_orders)
         VALUES ($1, $2, 100, 1)
@@ -84,7 +76,6 @@ func (s *ManufacturingService) EnqueueOrder(ctx context.Context, tenantID, order
 		fmt.Printf("WARNING: failed to reserve capacity for order %s: %v\n", orderID, err)
 	}
 
-	// Log event against the queue row (not the order)
 	s.logEvent(ctx, tenantID, queueID, "", "queued", "", "")
 
 	fmt.Printf("Order %s queued for production. Estimated: %s\n",
@@ -92,13 +83,10 @@ func (s *ManufacturingService) EnqueueOrder(ctx context.Context, tenantID, order
 	return nil
 }
 
-// AdvanceStatus moves a production item to the next stage.
-// In production, this is called by real manufacturing machines.
-// For demo, we call it manually or via the simulator.
 func (s *ManufacturingService) AdvanceStatus(ctx context.Context,
 	tenantID, queueID, newStatus, machineID, operatorID string,
 ) error {
-	// Get current status
+
 	var currentStatus string
 	err := s.DB.QueryRow(ctx, `
         SELECT status FROM production_queue
@@ -108,9 +96,6 @@ func (s *ManufacturingService) AdvanceStatus(ctx context.Context,
 		return fmt.Errorf("queue item %s not found", queueID)
 	}
 
-	// Build the update — stamp the stage-specific timestamp.
-	// COALESCE keeps a previously recorded machine/operator when this
-	// transition does not name one.
 	query := `UPDATE production_queue
               SET status = $1,
                   machine_id = COALESCE($2, machine_id),
@@ -127,11 +112,9 @@ func (s *ManufacturingService) AdvanceStatus(ctx context.Context,
 		return fmt.Errorf("failed to advance queue item %s: %w", queueID, err)
 	}
 
-	// Log the event
 	s.logEvent(ctx, tenantID, queueID, currentStatus, newStatus, machineID, operatorID)
 	telemetry.ProductionOrdersTotal.WithLabelValues(newStatus).Inc()
 
-	// When order ships, update the orders table and notify customer
 	if newStatus == "shipped" {
 		if _, err := s.DB.Exec(ctx, `
             UPDATE orders o
@@ -142,19 +125,14 @@ func (s *ManufacturingService) AdvanceStatus(ctx context.Context,
 			fmt.Printf("WARNING: failed to mark order shipped for queue %s: %v\n", queueID, err)
 		}
 
-		// Detached from the caller's context — the request may end first
 		go s.sendShippingNotification(context.Background(), tenantID, queueID)
 	}
 
-	// Fire outbound webhooks to any configured endpoints
 	go s.fireWebhooks(context.Background(), tenantID, queueID, currentStatus, newStatus)
 
 	return nil
 }
 
-// SimulateProduction advances every in-flight order one stage, with a
-// short random delay so the dashboard shows movement.
-// In a real system, operators and machines update status manually.
 func (s *ManufacturingService) SimulateProduction(ctx context.Context, tenantID string) error {
 	rows, err := s.DB.Query(ctx, `
         SELECT id, status FROM production_queue
@@ -197,8 +175,6 @@ func (s *ManufacturingService) SimulateProduction(ctx context.Context, tenantID 
 		return fmt.Errorf("failed to read production queue: %w", err)
 	}
 
-	// Rows must be closed before the goroutines write, and the request
-	// context dies with the response — so run detached
 	for _, a := range pending {
 		go func(a advance) {
 			time.Sleep(time.Duration(rand.Intn(9)+1) * time.Second)
@@ -211,7 +187,6 @@ func (s *ManufacturingService) SimulateProduction(ctx context.Context, tenantID 
 	return nil
 }
 
-// nextStage returns the stage following current, or "" at the end
 func nextStage(current string) string {
 	if current == "queued" {
 		return productionStages[0]
@@ -224,7 +199,6 @@ func nextStage(current string) string {
 	return ""
 }
 
-// GetProductionStats returns throughput and latency metrics
 func (s *ManufacturingService) GetProductionStats(ctx context.Context, tenantID string) (*ProductionStats, error) {
 	var stats ProductionStats
 
@@ -248,7 +222,6 @@ func (s *ManufacturingService) GetProductionStats(ctx context.Context, tenantID 
 	return &stats, nil
 }
 
-// fireWebhooks sends POST requests to all active webhook endpoints for this tenant
 func (s *ManufacturingService) fireWebhooks(ctx context.Context,
 	tenantID, queueID, fromStatus, toStatus string,
 ) {
@@ -327,16 +300,13 @@ func (s *ManufacturingService) logEvent(ctx context.Context,
 	}
 }
 
-// calculateEstimatedCompletion finds the first weekday in the next week
-// that still has capacity left
 func (s *ManufacturingService) calculateEstimatedCompletion(ctx context.Context, tenantID string) time.Time {
 	for i := 1; i <= 7; i++ {
 		date := time.Now().AddDate(0, 0, i)
 		if date.Weekday() == time.Saturday || date.Weekday() == time.Sunday {
-			continue // Skip weekends
+			continue
 		}
 
-		// Defaults apply when no capacity row exists for the day yet
 		currentOrders, maxOrders := 0, 100
 		err := s.DB.QueryRow(ctx, `
             SELECT current_orders, max_orders, is_holiday
@@ -351,7 +321,7 @@ func (s *ManufacturingService) calculateEstimatedCompletion(ctx context.Context,
 			return date
 		}
 	}
-	return time.Now().AddDate(0, 0, 7) // Fallback: 7 days
+	return time.Now().AddDate(0, 0, 7)
 }
 
 func (s *ManufacturingService) sendShippingNotification(ctx context.Context, tenantID, queueID string) {
@@ -363,5 +333,5 @@ func (s *ManufacturingService) sendShippingNotification(ctx context.Context, ten
 		return
 	}
 	fmt.Printf("TODO: Send shipping notification for order %s\n", orderID)
-	// emailSvc.SendTransactional(ctx, tenantID, "shipping_notification", ...)
+
 }

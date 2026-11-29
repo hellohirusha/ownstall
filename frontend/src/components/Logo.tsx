@@ -1,12 +1,12 @@
 import { useId } from "react";
 import { Link } from "react-router-dom";
 
-// Same geometry as the generated PNG/ICO set (see the icon generator): a
-// near-black rounded square with a thick white O. Stroke weight and ground
-// colour are carried over from the previous mark.
-//
-// Drawn on a 48-unit grid with the ring punched by a mask so the counter stays
-// a true hole on any background.
+
+
+
+
+
+
 const RING_CX = 24;
 const RING_CY = 24;
 const RING_R_OUT = 14.2;
@@ -19,8 +19,8 @@ export function LogoMark({
   size?: number;
   className?: string;
 }) {
-  // Several marks can render on one page (header, footer, storefront), and
-  // duplicate mask ids would make them reference each other's mask.
+
+
   const maskId = `ownstall-mark-${useId()}`;
 
   return (
@@ -47,10 +47,10 @@ export function LogoMark({
 }
 
 interface LogoProps {
-  /** Renders as a link to the homepage unless this is false. */
+
   linked?: boolean;
   size?: number;
-  /** Tailwind text colour for the wordmark. */
+
   className?: string;
 }
 

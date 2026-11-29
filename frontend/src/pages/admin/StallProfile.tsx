@@ -95,7 +95,7 @@ const EMPTY = {
 };
 
 export function StallProfilePage() {
-  const { data, loading } = useQuery<{ myStore: MyStore | null }>(MY_STORE);
+  const { data, loading } = useQuery<{ myStore: MyStore | null; }>(MY_STORE);
   const [form, setForm] = useState(EMPTY);
   const [uploading, setUploading] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -110,9 +110,9 @@ export function StallProfilePage() {
 
   const store = data?.myStore ?? null;
 
-  // Seed the form once the stall arrives. Nulls become empty strings so the
-  // inputs stay controlled, and an empty string is exactly what the API
-  // reads as "clear this field".
+
+
+
   useEffect(() => {
     if (!store) return;
     setForm({
@@ -134,8 +134,8 @@ export function StallProfilePage() {
     setForm((prev) => ({ ...prev, [name]: value }));
   };
 
-  // Reuses the product-image endpoint — it is a generic authenticated
-  // Cloudinary upload, not something product-specific.
+
+
   const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -165,7 +165,7 @@ export function StallProfilePage() {
       toast.error("Logo upload failed");
     } finally {
       setUploading(false);
-      // Let the same file be picked again after a failure
+
       if (fileInput.current) fileInput.current.value = "";
     }
   };
@@ -239,14 +239,13 @@ export function StallProfilePage() {
           </p>
         </header>
 
-        {/* Status */}
+
         <div className="rounded-2xl border border-ink-200 bg-white p-5 shadow-card mb-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <span
-                className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
-                  STATUS_STYLE[store.status] ?? "bg-ink-100 text-ink-600"
-                }`}
+                className={`px-2.5 py-1 rounded-full text-xs font-semibold ${STATUS_STYLE[store.status] ?? "bg-ink-100 text-ink-600"
+                  }`}
               >
                 {store.status}
               </span>
@@ -291,7 +290,7 @@ export function StallProfilePage() {
         </div>
 
         <form onSubmit={handleSave} className="space-y-6">
-          {/* Identity */}
+
           <section className="rounded-2xl border border-ink-200 bg-white p-6 shadow-card">
             <h2 className="font-semibold text-ink-900 mb-4">Identity</h2>
 
@@ -354,7 +353,7 @@ export function StallProfilePage() {
             </div>
           </section>
 
-          {/* Listing */}
+
           <section className="rounded-2xl border border-ink-200 bg-white p-6 shadow-card">
             <h2 className="font-semibold text-ink-900 mb-1">
               Directory listing
@@ -387,7 +386,7 @@ export function StallProfilePage() {
                       {category}
                     </option>
                   ))}
-                  {/* Keep a category set before this list existed selectable */}
+
                   {form.category &&
                     !STALL_CATEGORIES.includes(form.category as any) && (
                       <option value={form.category}>{form.category}</option>
@@ -403,7 +402,7 @@ export function StallProfilePage() {
                 placeholder="Colombo, Sri Lanka"
               />
 
-              {/* Logo */}
+
               <div>
                 <label className="text-sm font-medium text-ink-700 block mb-2">
                   Stall logo

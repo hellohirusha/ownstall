@@ -57,7 +57,7 @@ const STATUS_STYLE: Record<string, string> = {
 export function AccountHome() {
   const navigate = useNavigate();
   const buyer = getSessionUser("buyer");
-  const { data, loading, error } = useQuery<{ myOrders: BuyerOrder[] }>(
+  const { data, loading, error } = useQuery<{ myOrders: BuyerOrder[]; }>(
     MY_ORDERS,
   );
 
@@ -158,9 +158,8 @@ export function AccountHome() {
                 </div>
                 <div className="text-right">
                   <span
-                    className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-                      STATUS_STYLE[order.status] ?? "bg-ink-100 text-ink-600"
-                    }`}
+                    className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold ${STATUS_STYLE[order.status] ?? "bg-ink-100 text-ink-600"
+                      }`}
                   >
                     {order.status}
                   </span>

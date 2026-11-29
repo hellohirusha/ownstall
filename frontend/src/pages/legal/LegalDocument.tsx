@@ -7,8 +7,8 @@ interface LegalDocumentProps {
   sections: LegalSection[];
 }
 
-// Shared shell for /terms and /privacy so the two documents stay visually
-// identical and only their content differs.
+
+
 export function LegalDocument({
   title,
   intro,

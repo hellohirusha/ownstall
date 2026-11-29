@@ -12,7 +12,7 @@ import {
   Truck,
 } from "lucide-react";
 
-// What a shopper does here, in the order they do it.
+
 const BUYER_STEPS = [
   {
     icon: Search,
@@ -31,7 +31,7 @@ const BUYER_STEPS = [
   },
 ];
 
-// What a seller does here.
+
 const SELLER_STEPS = [
   {
     icon: Store,
@@ -80,7 +80,7 @@ export function LandingPage() {
 
   return (
     <>
-      {/* Hero */}
+
       <section className="bg-brand-gradient">
         <div className="max-w-6xl mx-auto px-4 pt-20 pb-24 text-center">
           <span
@@ -99,8 +99,8 @@ export function LandingPage() {
             gives you one place to find all of them.
           </p>
 
-          {/* Finding a stall is the primary action on this page, so the search
-              box is the hero rather than a sign-up form. */}
+
+
           <form
             onSubmit={handleSearch}
             className="max-w-xl mx-auto flex flex-col sm:flex-row gap-2"
@@ -140,10 +140,10 @@ export function LandingPage() {
         </div>
       </section>
 
-      {/* How it works */}
+
       <section className="max-w-6xl mx-auto px-4 py-20">
         <div className="grid gap-12 lg:grid-cols-2">
-          {/* Buyers */}
+
           <div>
             <h2 className="text-2xl font-bold text-ink-900 mb-1">
               Buying on Ownstall
@@ -184,7 +184,7 @@ export function LandingPage() {
             </Link>
           </div>
 
-          {/* Sellers */}
+
           <div>
             <h2 className="text-2xl font-bold text-ink-900 mb-1">
               Selling on Ownstall
@@ -227,7 +227,7 @@ export function LandingPage() {
         </div>
       </section>
 
-      {/* Promises */}
+
       <section className="bg-ink-50 border-y border-ink-200">
         <div className="max-w-6xl mx-auto px-4 py-16">
           <h2 className="text-2xl font-bold text-ink-900 text-center mb-2">
@@ -261,7 +261,7 @@ export function LandingPage() {
         </div>
       </section>
 
-      {/* Closing CTA */}
+
       <section className="max-w-6xl mx-auto px-4 py-20">
         <div className="rounded-3xl bg-ink-900 px-6 py-14 text-center sm:px-14">
           <h2 className="text-3xl font-bold text-white mb-3">

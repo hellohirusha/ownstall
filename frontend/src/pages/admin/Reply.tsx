@@ -52,9 +52,9 @@ export function ReplyPage() {
   const [search, setSearch] = useState("");
   const [searchInput, setSearchInput] = useState("");
 
-  const { data, loading } = useQuery<{ tickets: any[] }>(GET_TICKETS, {
+  const { data, loading } = useQuery<{ tickets: any[]; }>(GET_TICKETS, {
     variables: { status: activeStatus, search },
-    pollInterval: 15000, // Auto-refresh every 15s
+    pollInterval: 15000,
   });
 
   const tickets = data?.tickets ?? [];
@@ -74,9 +74,9 @@ export function ReplyPage() {
     <div className="h-screen flex flex-col">
       <AdminNav />
       <div className="flex-1 flex overflow-hidden">
-        {/* Sidebar */}
+
         <div className="w-72 border-r border-gray-100 bg-white flex flex-col">
-          {/* Header */}
+
           <div className="p-4 border-b border-gray-100">
             <div className="flex items-center justify-between mb-3">
               <h1 className="font-bold text-gray-900">Reply</h1>
@@ -98,7 +98,7 @@ export function ReplyPage() {
                 </Link>
               </div>
             </div>
-            {/* Search */}
+
             <div className="relative">
               <Search
                 size={14}
@@ -115,17 +115,16 @@ export function ReplyPage() {
             </div>
           </div>
 
-          {/* Status filter tabs */}
+
           <div className="p-2">
             {STATUS_TABS.map((tab) => (
               <button
                 key={tab.value}
                 onClick={() => setActiveStatus(tab.value)}
                 className={`w-full text-left px-3 py-2 rounded-lg text-sm transition-colors mb-0.5
-                  ${
-                    activeStatus === tab.value
-                      ? "bg-green-50 text-green-700 font-medium"
-                      : "text-gray-600 hover:bg-gray-50"
+                  ${activeStatus === tab.value
+                    ? "bg-green-50 text-green-700 font-medium"
+                    : "text-gray-600 hover:bg-gray-50"
                   }`}
               >
                 {tab.label}
@@ -133,7 +132,7 @@ export function ReplyPage() {
             ))}
           </div>
 
-          {/* Ticket list */}
+
           <div className="flex-1 overflow-y-auto">
             {loading ? (
               <div className="p-4 space-y-3">
@@ -156,7 +155,7 @@ export function ReplyPage() {
                 >
                   <div className="flex items-start justify-between gap-2 mb-1">
                     <div className="flex items-center gap-1.5">
-                      {/* SLA indicator */}
+
                       {SLA_ICONS[ticket.slaStatus]}
                       <span className="text-xs font-mono text-gray-400">
                         #{ticket.number}
@@ -203,7 +202,7 @@ export function ReplyPage() {
           </div>
         </div>
 
-        {/* Main area — empty state if no ticket selected */}
+
         <div className="flex-1 flex items-center justify-center bg-gray-50">
           <div className="text-center">
             <MessageSquare className="mx-auto h-16 w-16 text-gray-200 mb-3" />

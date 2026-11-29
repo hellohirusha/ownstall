@@ -52,8 +52,8 @@ interface StoreRow {
 }
 
 export function StoreFinderPage() {
-  // The URL is the source of truth for the search, so a result page can be
-  // shared, bookmarked and reached from the landing page's hero box.
+
+
   const [params, setParams] = useSearchParams();
 
   const query = params.get("q") ?? "";
@@ -64,15 +64,15 @@ export function StoreFinderPage() {
   const [draft, setDraft] = useState(query);
   const [showFilters, setShowFilters] = useState(false);
 
-  // Keep the box in step when the URL changes underneath it (back button,
-  // or arriving from the landing page with ?q= already set).
+
+
   useEffect(() => setDraft(query), [query]);
 
   const setParam = (key: string, value: string) => {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value);
     else next.delete(key);
-    // Any filter change invalidates the current page offset
+
     if (key !== "page") next.delete("page");
     setParams(next, { replace: false });
   };
@@ -89,11 +89,11 @@ export function StoreFinderPage() {
   );
 
   const { data, loading } = useQuery<{
-    stores: { total: number; stores: StoreRow[] };
+    stores: { total: number; stores: StoreRow[]; };
   }>(SEARCH_STORES, { variables: { input } });
 
   const { data: catData } = useQuery<{
-    storeCategories: { category: string; count: number }[];
+    storeCategories: { category: string; count: number; }[];
   }>(GET_CATEGORIES);
 
   const stores = data?.stores.stores ?? [];
@@ -123,7 +123,7 @@ export function StoreFinderPage() {
         </p>
       </header>
 
-      {/* Search */}
+
       <form onSubmit={handleSubmit} className="flex gap-2 mb-4">
         <div className="relative flex-1">
           <Search
@@ -158,7 +158,7 @@ export function StoreFinderPage() {
         </button>
       </form>
 
-      {/* Filters */}
+
       <div
         className={`${showFilters ? "block" : "hidden"} sm:block mb-6 space-y-4`}
       >
@@ -168,11 +168,10 @@ export function StoreFinderPage() {
           </span>
           <button
             onClick={() => setParam("category", "")}
-            className={`px-3 py-1.5 rounded-full text-sm font-medium transition-colors ${
-              !category
+            className={`px-3 py-1.5 rounded-full text-sm font-medium transition-colors ${!category
                 ? "bg-brand-600 text-white"
                 : "bg-ink-100 text-ink-600 hover:bg-ink-200"
-            }`}
+              }`}
           >
             All
           </button>
@@ -180,11 +179,10 @@ export function StoreFinderPage() {
             <button
               key={c.category}
               onClick={() => setParam("category", c.category)}
-              className={`px-3 py-1.5 rounded-full text-sm font-medium transition-colors ${
-                category === c.category
+              className={`px-3 py-1.5 rounded-full text-sm font-medium transition-colors ${category === c.category
                   ? "bg-brand-600 text-white"
                   : "bg-ink-100 text-ink-600 hover:bg-ink-200"
-              }`}
+                }`}
             >
               {c.category}
               <span className="ml-1.5 opacity-60">{c.count}</span>
@@ -225,18 +223,17 @@ export function StoreFinderPage() {
         </div>
       </div>
 
-      {/* Result count */}
+
       {!loading && (
         <p className="text-sm text-ink-500 mb-5">
           {total === 0
             ? "No stalls found"
-            : `${total} stall${total === 1 ? "" : "s"}${
-                query ? ` matching “${query}”` : ""
-              }`}
+            : `${total} stall${total === 1 ? "" : "s"}${query ? ` matching “${query}”` : ""
+            }`}
         </p>
       )}
 
-      {/* Results */}
+
       {loading ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {[...Array(6)].map((_, i) => (
@@ -331,7 +328,7 @@ export function StoreFinderPage() {
         </div>
       )}
 
-      {/* Paging */}
+
       {!loading && lastPage > 0 && (
         <div className="flex items-center justify-center gap-3 mt-10">
           <button

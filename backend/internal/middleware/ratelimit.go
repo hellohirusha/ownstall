@@ -11,21 +11,12 @@ import (
 	"github.com/hellohirusha/ownstall/pkg/telemetry"
 )
 
-// RateLimiter counts requests per key in a fixed window held in Redis.
-//
-// Fixed window, not sliding: it costs one round trip instead of a
-// sorted-set read, and the worst case (a client sending 2x the limit
-// across a window boundary) is acceptable for abuse control on a
-// storefront API.
 type RateLimiter struct {
 	redis  *redis.Client
 	limit  int
 	window time.Duration
 }
 
-// NewRateLimiter returns nil when redis is unavailable, and a nil
-// limiter's middleware is a pass-through — losing Redis must not take
-// the whole API offline.
 func NewRateLimiter(client *redis.Client, limit int, window time.Duration) *RateLimiter {
 	if client == nil {
 		return nil
@@ -33,12 +24,6 @@ func NewRateLimiter(client *redis.Client, limit int, window time.Duration) *Rate
 	return &RateLimiter{redis: client, limit: limit, window: window}
 }
 
-// exemptPrefixes never get rate limited.
-//
-// Webhook endpoints are the important entry: Stripe and Resend retry
-// on a 429, but a burst of legitimate deliveries from one provider IP
-// looks exactly like abuse, and dropping a payment webhook is far
-// worse than serving it. They are authenticated by signature instead.
 var exemptPrefixes = []string{"/webhooks/", "/health"}
 
 func isExempt(path string) bool {
@@ -50,7 +35,6 @@ func isExempt(path string) bool {
 	return false
 }
 
-// RateLimit caps requests per client IP.
 func (rl *RateLimiter) RateLimit(next http.Handler) http.Handler {
 	if rl == nil {
 		return next
@@ -65,9 +49,7 @@ func (rl *RateLimiter) RateLimit(next http.Handler) http.Handler {
 		ip := telemetry.ClientIP(r)
 		count, err := rl.incr(r, "rate_limit:ip:"+ip)
 		if err != nil {
-			// Fail open. A limiter that blocks traffic when its own
-			// backing store is down converts a Redis outage into a
-			// site outage.
+
 			telemetry.Log.Warn("rate limiter unavailable, allowing request: " + err.Error())
 			next.ServeHTTP(w, r)
 			return
@@ -96,9 +78,6 @@ func (rl *RateLimiter) RateLimit(next http.Handler) http.Handler {
 	})
 }
 
-// TenantRateLimit caps requests per authenticated tenant, on top of
-// the per-IP limit. One tenant's runaway script should not consume the
-// capacity of every other tenant sharing the deployment.
 func (rl *RateLimiter) TenantRateLimit(next http.Handler) http.Handler {
 	if rl == nil {
 		return next
@@ -130,9 +109,6 @@ func (rl *RateLimiter) TenantRateLimit(next http.Handler) http.Handler {
 	})
 }
 
-// incr bumps the counter and sets the TTL only on the first request of
-// a window. Calling EXPIRE on every request would slide the window
-// forward indefinitely and the counter would never reset.
 func (rl *RateLimiter) incr(r *http.Request, key string) (int64, error) {
 	ctx := r.Context()
 

@@ -16,9 +16,6 @@ import (
 	appMiddleware "github.com/hellohirusha/ownstall/internal/middleware"
 )
 
-// BuyerAuthHandler serves the shopper-side account endpoints. Buyers are
-// deliberately separate from `users`: a user belongs to exactly one tenant,
-// while a buyer shops across every stall and belongs to none.
 type BuyerAuthHandler struct {
 	DB *pgxpool.Pool
 }
@@ -35,8 +32,6 @@ type buyerPayload struct {
 	} `json:"user"`
 }
 
-// issueBuyerTokens mints the pair and records the refresh token's hash so it
-// can be revoked on logout.
 func (h *BuyerAuthHandler) issueBuyerTokens(
 	ctx context.Context, buyerID, email string,
 ) (string, string, error) {
@@ -71,7 +66,6 @@ type BuyerSignupRequest struct {
 	LastName  string `json:"last_name"`
 }
 
-// Signup creates a shopper account. POST /api/buyer/signup
 func (h *BuyerAuthHandler) Signup(w http.ResponseWriter, r *http.Request) {
 	var req BuyerSignupRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -106,8 +100,6 @@ func (h *BuyerAuthHandler) Signup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Orders placed as a guest with this address belong to this person; claim
-	// them so the account's history is complete from the first sign-in.
 	_, err = h.DB.Exec(r.Context(),
 		`UPDATE orders SET buyer_id = $1 WHERE buyer_id IS NULL AND lower(customer_email) = $2`,
 		buyerID, req.Email,
@@ -133,7 +125,6 @@ func (h *BuyerAuthHandler) Signup(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(resp)
 }
 
-// Login authenticates a shopper. POST /api/buyer/login
 func (h *BuyerAuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	var req LoginRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -192,8 +183,6 @@ func (h *BuyerAuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(resp)
 }
 
-// Refresh exchanges a buyer refresh token for a new access token.
-// POST /api/buyer/refresh
 func (h *BuyerAuthHandler) Refresh(w http.ResponseWriter, r *http.Request) {
 	var req RefreshRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -244,7 +233,6 @@ func (h *BuyerAuthHandler) Refresh(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// Logout revokes a buyer refresh token. POST /api/buyer/logout
 func (h *BuyerAuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
 	var req LogoutRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -262,7 +250,6 @@ func (h *BuyerAuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte(`{"message":"logged out"}`))
 }
 
-// Me returns the signed-in shopper's profile. GET /api/buyer/me
 func (h *BuyerAuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 	buyerID := appMiddleware.GetBuyerID(r.Context())
 	if buyerID == "" {

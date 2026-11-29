@@ -1,7 +1,3 @@
-// Package telemetry holds the observability plumbing: structured
-// logging, Prometheus metrics, distributed tracing and error
-// reporting. Every piece degrades to a no-op when its backend is not
-// configured, so the API runs identically on a laptop with none of it.
 package telemetry
 
 import (
@@ -13,13 +9,8 @@ import (
 	"go.uber.org/zap/zapcore"
 )
 
-// Log is the process-wide structured logger. It is never nil: until
-// InitLogger runs it is a no-op, so an early log line cannot panic.
 var Log = zap.NewNop()
 
-// InitLogger builds a logger suited to the environment: JSON in
-// production so Railway's log drain can parse it, human-readable
-// elsewhere.
 func InitLogger() error {
 	var config zap.Config
 
@@ -45,15 +36,11 @@ func InitLogger() error {
 	return nil
 }
 
-// SyncLogger flushes buffered log entries at shutdown.
 func SyncLogger() {
-	// Sync on a terminal returns an error on some platforms with
-	// nothing to fix, so the result is deliberately dropped.
+
 	_ = Log.Sync()
 }
 
-// RequestLogger logs one structured line per request, at a level that
-// matches the outcome so 5xx stands out in a log search.
 func RequestLogger(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
@@ -70,7 +57,6 @@ func RequestLogger(next http.Handler) http.Handler {
 			zap.String("user_agent", r.UserAgent()),
 		}
 
-		// Correlates this line with the trace and with chi's request id
 		if id := r.Header.Get("X-Request-ID"); id != "" {
 			fields = append(fields, zap.String("request_id", id))
 		}

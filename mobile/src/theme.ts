@@ -1,10 +1,3 @@
-// Ownstall palette for React Native.
-//
-// This is the same palette as frontend/tailwind.config.js — teal canopy,
-// amber awning, cool slate ink. Keep the two in step; the web config is the
-// source of truth and this file is its hand-mirrored copy because Tailwind
-// does not run in this runtime.
-
 export const colors = {
   brand: {
     50: "#f0fdfa",
@@ -38,8 +31,6 @@ export const colors = {
   },
   white: "#ffffff",
 
-  // Semantic colours stay independent of the brand: a "paid" badge must not
-  // become brand-coloured just because the brand happens to be green-ish.
   success: {
     bg: "#dcfce7",
     fg: "#15803d",

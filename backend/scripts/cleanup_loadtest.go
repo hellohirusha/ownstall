@@ -1,23 +1,5 @@
 //go:build ignore
 
-// Load test cleanup.
-//
-//	cd backend
-//	go run scripts/cleanup_loadtest.go --subdomain loadtest1754...      # dry run
-//	go run scripts/cleanup_loadtest.go --subdomain loadtest1754... --confirm
-//	go run scripts/cleanup_loadtest.go --all                            # dry run, every load-test tenant
-//
-// Every tenant-scoped table cascades from tenants(id), so removing the
-// tenant row removes its products, orders, tickets, campaigns and AI
-// logs with it.
-//
-// Two safety rails, because this runs against the same database the
-// live demo uses:
-//
-//  1. It refuses any subdomain that does not start with "loadtest".
-//     The load script only ever creates subdomains in that namespace.
-//  2. It prints what it would delete and exits. Nothing is removed
-//     without --confirm.
 package main
 
 import (
@@ -32,8 +14,6 @@ import (
 	"github.com/joho/godotenv"
 )
 
-// loadTestPrefix is the namespace the load script creates tenants in.
-// Keep in sync with scripts/test/load_checkout.js.
 const loadTestPrefix = "loadtest"
 
 type tenant struct {
@@ -118,8 +98,7 @@ func main() {
 }
 
 func findTargets(ctx context.Context, db *pgxpool.Pool, subdomain string, all bool) ([]tenant, error) {
-	// The counts are reported before deleting so a dry run shows the
-	// blast radius rather than just a tenant name.
+
 	query := `
         SELECT t.id, t.subdomain, t.name, t.created_at,
                (SELECT COUNT(*) FROM orders   o WHERE o.tenant_id = t.id),
@@ -154,8 +133,7 @@ func findTargets(ctx context.Context, db *pgxpool.Pool, subdomain string, all bo
 		if err := rows.Scan(&t.id, &t.subdomain, &t.name, &t.createdAt, &t.orders, &t.products); err != nil {
 			return nil, err
 		}
-		// Belt and braces: the LIKE above should already guarantee this,
-		// but a deletion loop is the wrong place to trust a query.
+
 		if !strings.HasPrefix(t.subdomain, loadTestPrefix) {
 			return nil, fmt.Errorf("refusing to continue: query returned non-load-test tenant %q", t.subdomain)
 		}

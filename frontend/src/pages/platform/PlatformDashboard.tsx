@@ -155,8 +155,8 @@ export function PlatformDashboard() {
   const [search, setSearch] = useState("");
   const [draft, setDraft] = useState("");
 
-  const { data: statsData } = useQuery<{ platformStats: any }>(PLATFORM_STATS);
-  const { data, loading, refetch } = useQuery<{ adminStores: AdminStore[] }>(
+  const { data: statsData } = useQuery<{ platformStats: any; }>(PLATFORM_STATS);
+  const { data, loading, refetch } = useQuery<{ adminStores: AdminStore[]; }>(
     ADMIN_STORES,
     { variables: { status: tab || null, search: search || null } },
   );
@@ -178,8 +178,8 @@ export function PlatformDashboard() {
     navigate("/platform/login", { replace: true });
   };
 
-  // Rejecting and suspending both need a reason on the record — the audit
-  // trail is worthless if half the entries say nothing.
+
+
   const withReason = async (
     action: (reason: string) => Promise<unknown>,
     prompt_: string,
@@ -200,23 +200,23 @@ export function PlatformDashboard() {
 
   const statCards = stats
     ? [
-        { label: "Stalls", value: stats.totalStores, icon: Store },
-        { label: "Awaiting review", value: stats.pendingStores, icon: ShieldAlert },
-        { label: "Products", value: stats.totalProducts, icon: Package },
-        { label: "Orders", value: stats.totalOrders, icon: ShoppingBag },
-        { label: "Buyers", value: stats.totalBuyers, icon: Users },
-        {
-          label: "Gross revenue",
-          value: `$${Number(stats.grossRevenue).toFixed(2)}`,
-          icon: DollarSign,
-        },
-      ]
+      { label: "Stalls", value: stats.totalStores, icon: Store },
+      { label: "Awaiting review", value: stats.pendingStores, icon: ShieldAlert },
+      { label: "Products", value: stats.totalProducts, icon: Package },
+      { label: "Orders", value: stats.totalOrders, icon: ShoppingBag },
+      { label: "Buyers", value: stats.totalBuyers, icon: Users },
+      {
+        label: "Gross revenue",
+        value: `$${Number(stats.grossRevenue).toFixed(2)}`,
+        icon: DollarSign,
+      },
+    ]
     : [];
 
   return (
     <div className="min-h-screen bg-ink-50">
-      {/* Console header — deliberately dark so an operator never confuses
-          this surface with a seller dashboard. */}
+
+
       <header className="bg-ink-900 text-white">
         <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -248,7 +248,7 @@ export function PlatformDashboard() {
       </header>
 
       <main className="max-w-6xl mx-auto px-4 py-8">
-        {/* Stats */}
+
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-8">
           {statCards.map((card) => {
             const Icon = card.icon;
@@ -265,17 +265,16 @@ export function PlatformDashboard() {
           })}
         </div>
 
-        {/* Filters */}
+
         <div className="flex flex-wrap items-center gap-2 mb-4">
           {TABS.map((t) => (
             <button
               key={t.value || "all"}
               onClick={() => setTab(t.value)}
-              className={`px-3.5 py-2 rounded-lg text-sm font-medium transition-colors ${
-                tab === t.value
+              className={`px-3.5 py-2 rounded-lg text-sm font-medium transition-colors ${tab === t.value
                   ? "bg-ink-900 text-white"
                   : "bg-white border border-ink-200 text-ink-600 hover:border-ink-400"
-              }`}
+                }`}
             >
               {t.label}
               {t.value === "pending" && stats?.pendingStores > 0 && (
@@ -308,7 +307,7 @@ export function PlatformDashboard() {
           </form>
         </div>
 
-        {/* Stalls */}
+
         {loading ? (
           <div className="space-y-3">
             {[...Array(4)].map((_, i) => (
@@ -344,9 +343,8 @@ export function PlatformDashboard() {
                         {store.name}
                       </h2>
                       <span
-                        className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-                          STATUS_STYLE[store.status] ?? "bg-ink-100 text-ink-600"
-                        }`}
+                        className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${STATUS_STYLE[store.status] ?? "bg-ink-100 text-ink-600"
+                          }`}
                       >
                         {store.status}
                       </span>
@@ -489,20 +487,20 @@ export function PlatformDashboard() {
 
                     {(store.status === "suspended" ||
                       store.status === "rejected") && (
-                      <button
-                        disabled={busy}
-                        onClick={async () => {
-                          await restore({ variables: { tenantId: store.id } });
-                          toast.success(`${store.name} restored`);
-                        }}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-brand-600
+                        <button
+                          disabled={busy}
+                          onClick={async () => {
+                            await restore({ variables: { tenantId: store.id } });
+                            toast.success(`${store.name} restored`);
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-brand-600
                                    hover:bg-brand-700 text-white rounded-lg text-xs font-semibold
                                    transition-colors disabled:opacity-50"
-                      >
-                        <RotateCcw size={13} />
-                        Restore
-                      </button>
-                    )}
+                        >
+                          <RotateCcw size={13} />
+                          Restore
+                        </button>
+                      )}
                   </div>
                 </div>
               </div>

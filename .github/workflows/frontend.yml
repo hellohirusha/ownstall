@@ -38,6 +38,14 @@ jobs:
         working-directory: frontend
         run: npx tsc --noEmit
 
+      - name: Install Playwright browser
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+
+      - name: Browser regression tests
+        working-directory: frontend
+        run: npx playwright test --config=playwright.ai.config.ts
+
       - name: Build
         working-directory: frontend
         run: npm run build
@@ -73,9 +81,6 @@ jobs:
         env:
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-          # Process env outranks every .env file (including the
-          # .env.production.local that vercel pull writes), so the public
-          # API endpoints are guaranteed into the bundle
           REACT_APP_API_URL: https://ownstall.up.railway.app
           REACT_APP_GRAPHQL_URL: https://ownstall.up.railway.app/query
 

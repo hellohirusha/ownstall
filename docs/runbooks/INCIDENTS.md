@@ -148,53 +148,28 @@ grows behind it.
 
 ---
 
-## AI spend spike
+## AI estimated usage spike
 
-**Alert**: more than $1 of AI cost in 24 hours.
+**Alert**: more than $1 of estimated list-price token value in 24 hours.
+This is not provider billing. The local monthly guard defaults to $10 and is
+not a strict distributed cap. Keep the Groq organization on the Free plan.
 
-The in-process breaker already caps the month at
-`AI_MONTHLY_COST_LIMIT_USD` (default $50). This alert exists to catch a
-runaway loop long before that cap.
-
-1. Which feature:
-
-   ```promql
-   sum by (feature) (increase(ai_cost_usd_total[24h]))
-   ```
-
-2. `ai_logs` is the durable record — the Prometheus counters reset on
-   deploy, the table does not:
-
-   ```sql
-   SELECT feature, COUNT(*), SUM(cost_usd), AVG(latency_ms)
-   FROM ai_logs
-   WHERE created_at > NOW() - INTERVAL '24 hours'
-   GROUP BY feature
-   ORDER BY SUM(cost_usd) DESC;
-   ```
-
-3. Repeated near-identical calls for the same `reference_id` mean a retry
-   loop, not real demand.
-
-4. To stop it immediately, unset `GROQ_API_KEY` and `OPENAI_API_KEY` on the
-   service. AI features return `ErrDisabled` and become no-ops; products
-   keep their existing descriptions and every non-AI feature is unaffected.
-   This is a designed degradation path, not a blunt instrument.
-
-5. If the spend is legitimate, raise `AI_MONTHLY_COST_LIMIT_USD` rather than
-   removing the breaker.
+1. Identify the feature with `sum by (feature) (increase(ai_cost_usd_total[24h]))`.
+2. Inspect `ai_logs` for model, reference_id, usage and errors. Failed or
+   truncated responses can consume tokens and are included when usage is reported.
+3. Check repeated references for a retry loop. Operations make at most three
+   attempts; invalid content and ordinary 4xx errors are not retried.
+4. Pause remote AI by setting `AI_MONTHLY_COST_LIMIT_USD=0` or removing
+   `GROQ_API_KEY`, then redeploy. Local recommendations remain available.
+5. Check organization usage and plan in Groq Console. Do not add a paid fallback.
 
 ---
 
 ## AI provider degraded
 
-**Alert**: a third of AI calls failing over 30 minutes.
+**Alert**: a third of AI operations failing over 30 minutes.
 
-Two causes account for nearly all of these.
-
-**A retired model id.** Providers decommission models with little notice —
-the `llama-3.1-70b` generation named in the original build plan was retired
-mid-build. The error text carries the provider's message:
+Inspect recent failures:
 
 ```sql
 SELECT model, error_message, COUNT(*)
@@ -204,18 +179,21 @@ GROUP BY model, error_message
 ORDER BY COUNT(*) DESC;
 ```
 
-Fix by setting `GROQ_MODEL` to a current model. No code change.
+- Retired model: defaults are `openai/gpt-oss-120b` for text and
+  `qwen/qwen3.8-27b` for vision. Only the default text model and
+  `openai/gpt-oss-20b` are allowed text overrides; vision is pinned.
+- Quota: all replicas and evaluation processes must share Redis and
+  `AI_QUOTA_SCOPE` for the same organization. Check the actual Console limits.
+  Provider cooldowns are shared. Long waits fail promptly at the request deadline.
+- Coordination unavailable: restore Redis. The client fails closed and does
+  not send uncoordinated model requests. Preflight failures may not create a log.
+- Invalid output: truncated, refused, incomplete or out-of-range structured
+  responses are rejected. Do not accept partial JSON or clamp invalid scores.
 
-**Rate limiting.** Groq's free tier is roughly 30 requests/minute and has a
-per-minute token ceiling. The client already retries with backoff and
-honours `Retry-After`, so sustained failure means the limit is being
-exceeded faster than backoff can absorb. Reduce concurrency or move to
-OpenAI by setting `OPENAI_API_KEY` — the client prefers Groq when both are
-present, so also unset `GROQ_API_KEY` to force the switch.
-
-Nothing here is customer-facing on its own: failed AI calls degrade to
-no-ops. Copy generation returns fewer variants; unscored variants keep a
-neutral 0.5 and are never auto-published.
+Copy may return fewer variants. Failed scoring leaves a neutral 0.5, and
+publication is disabled by default. Support is draft-only. Batches in which
+every attempted item fails return an error rather than false success. Evaluate
+model output before considering any automation opt-in.
 
 ---
 

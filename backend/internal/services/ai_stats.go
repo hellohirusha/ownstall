@@ -5,15 +5,12 @@ import (
 	"fmt"
 )
 
-// CopyGenStats summarises generated product copy for one tenant.
 type CopyGenStats struct {
 	Generated       int
 	AutoPublished   int
 	AvgQualityScore float64
 }
 
-// Stats reports how much copy has been generated and how much of it
-// was good enough to publish unreviewed.
 func (s *CopyGeneratorService) Stats(ctx context.Context, tenantID string) (*CopyGenStats, error) {
 	var stats CopyGenStats
 	err := s.DB.QueryRow(ctx, `
@@ -32,19 +29,15 @@ func (s *CopyGeneratorService) Stats(ctx context.Context, tenantID string) (*Cop
 	return &stats, nil
 }
 
-// AutoReplyStats summarises AI drafting and auto-sending for one tenant.
 type AutoReplyStats struct {
 	Drafted             int
 	AutoSent            int
 	AvgConfidence       float64
 	TicketsMissingDraft int
-	// DeflectionRate is the share of drafted tickets that were closed
-	// by the AI reply — the number that says whether this feature is
-	// actually removing support work.
+
 	DeflectionRate float64
 }
 
-// Stats reports drafting volume, auto-send volume and deflection.
 func (s *AutoReplyService) Stats(ctx context.Context, tenantID string) (*AutoReplyStats, error) {
 	var stats AutoReplyStats
 
@@ -60,7 +53,6 @@ func (s *AutoReplyService) Stats(ctx context.Context, tenantID string) (*AutoRep
 		return nil, fmt.Errorf("failed to load auto-reply stats: %w", err)
 	}
 
-	// Auto-sent replies are the messages authored by the assistant
 	err = s.DB.QueryRow(ctx, `
         SELECT COUNT(DISTINCT tm.ticket_id)
         FROM ticket_messages tm
@@ -71,7 +63,6 @@ func (s *AutoReplyService) Stats(ctx context.Context, tenantID string) (*AutoRep
 		return nil, fmt.Errorf("failed to load auto-sent stats: %w", err)
 	}
 
-	// Deflected: an AI reply landed and no human ever replied after it
 	var deflected int
 	err = s.DB.QueryRow(ctx, `
         SELECT COUNT(DISTINCT t.id)
@@ -98,13 +89,11 @@ func (s *AutoReplyService) Stats(ctx context.Context, tenantID string) (*AutoRep
 	return &stats, nil
 }
 
-// RecommendationStats summarises embedding coverage for one tenant.
 type RecommendationStats struct {
 	Indexed int
 	Missing int
 }
 
-// Stats reports how much of the active catalogue has a vector.
 func (s *RecommendationService) Stats(ctx context.Context, tenantID string) (*RecommendationStats, error) {
 	var stats RecommendationStats
 	err := s.DB.QueryRow(ctx, `

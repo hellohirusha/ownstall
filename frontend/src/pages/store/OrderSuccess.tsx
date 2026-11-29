@@ -8,7 +8,7 @@ export function OrderSuccessPage() {
   const sessionId = params.get("session_id");
   const { clearCart } = useCart();
 
-  // Clear cart once order is confirmed
+
   useEffect(() => {
     clearCart();
   }, [clearCart]);

@@ -9,14 +9,10 @@ import (
 	"github.com/hellohirusha/ownstall/pkg/notifications"
 )
 
-// PushService delivers Expo push notifications to a tenant's devices.
 type PushService struct {
 	DB *pgxpool.Pool
 }
 
-// NotifyTenant pushes to every active device registered under a tenant.
-// Tokens Expo reports as permanently gone are deactivated so we stop
-// paying to retry them.
 func (s *PushService) NotifyTenant(ctx context.Context, tenantID, title, body string, data map[string]string) error {
 	if s == nil || s.DB == nil {
 		return nil
@@ -46,8 +42,6 @@ func (s *PushService) NotifyTenant(ctx context.Context, tenantID, title, body st
 
 	invalid, err := notifications.SendPushNotification(ctx, tokens, title, body, data)
 
-	// Deactivate dead tokens even when the send returned an error —
-	// the invalid list is still accurate for the batches that ran
 	if len(invalid) > 0 {
 		if _, dErr := s.DB.Exec(ctx, `
             UPDATE device_tokens

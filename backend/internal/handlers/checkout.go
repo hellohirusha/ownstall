@@ -26,20 +26,13 @@ type CheckoutHandler struct {
 	Push          *services.PushService
 }
 
-// CartItem represents a single item passed from the frontend
 type CartItem struct {
 	VariantID string `json:"variant_id"`
 	Quantity  int    `json:"quantity"`
 }
 
-// CreateCheckoutSession creates a Stripe checkout session and returns the URL
-// POST /api/checkout/session
 func (h *CheckoutHandler) CreateCheckoutSession(w http.ResponseWriter, r *http.Request) {
-	// The buyer is whoever is shopping — a signed-in shopper or a guest.
-	// Crucially the tenant is NOT taken from the caller's token: doing that
-	// meant only a signed-in seller could check out, and the order landed on
-	// whatever stall that seller happened to own. The stall being bought from
-	// is a property of the cart, so it is derived from the cart.
+
 	buyerID := appMiddleware.GetBuyerID(r.Context())
 
 	var req struct {
@@ -70,14 +63,12 @@ func (h *CheckoutHandler) CreateCheckoutSession(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	// Initialize Stripe with secret key
 	stripe.Key = os.Getenv("STRIPE_SECRET_KEY")
 
-	// Build Stripe line items from cart
 	var lineItems []*stripe.CheckoutSessionLineItemParams
 
 	for _, item := range req.Items {
-		// Look up variant price and name from database
+
 		var variantTitle, productName string
 		var price float64
 
@@ -107,14 +98,13 @@ func (h *CheckoutHandler) CreateCheckoutSession(w http.ResponseWriter, r *http.R
 				ProductData: &stripe.CheckoutSessionLineItemPriceDataProductDataParams{
 					Name: stripe.String(name),
 				},
-				// Stripe uses cents (multiply by 100)
+
 				UnitAmount: stripe.Int64(int64(price * 100)),
 			},
 			Quantity: stripe.Int64(int64(item.Quantity)),
 		})
 	}
 
-	// Frontend URLs — passed in request or use defaults
 	successURL := req.SuccessURL
 	cancelURL := req.CancelURL
 	if successURL == "" {
@@ -124,7 +114,6 @@ func (h *CheckoutHandler) CreateCheckoutSession(w http.ResponseWriter, r *http.R
 		cancelURL = fmt.Sprintf("%s/cart", os.Getenv("FRONTEND_URL"))
 	}
 
-	// Create the Stripe checkout session
 	params := &stripe.CheckoutSessionParams{
 		PaymentMethodTypes: stripe.StringSlice([]string{"card"}),
 		LineItems:          lineItems,
@@ -133,16 +122,12 @@ func (h *CheckoutHandler) CreateCheckoutSession(w http.ResponseWriter, r *http.R
 		CancelURL:          stripe.String(cancelURL),
 		CustomerEmail:      stripe.String(req.CustomerEmail),
 
-		// Store our internal IDs in Stripe metadata
-		// We read these in the webhook handler
 		Metadata: map[string]string{
 			"tenant_id": tenantID,
 			"buyer_id":  buyerID,
 		},
 	}
 
-	// Create a pending order in our database BEFORE Stripe session
-	// This way we can match the webhook back to an order
 	orderID, err := h.createPendingOrder(r.Context(), tenantID, buyerID, req.CustomerEmail, req.Items)
 	if err != nil {
 		http.Error(w, `{"error":"failed to create order"}`, http.StatusInternalServerError)
@@ -157,7 +142,6 @@ func (h *CheckoutHandler) CreateCheckoutSession(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	// Update order with Stripe session ID
 	if _, err := h.DB.Exec(r.Context(),
 		"UPDATE orders SET stripe_session_id = $1 WHERE id = $2",
 		s.ID, orderID,
@@ -173,12 +157,6 @@ func (h *CheckoutHandler) CreateCheckoutSession(w http.ResponseWriter, r *http.R
 	})
 }
 
-// resolveCartTenant works out which stall a cart belongs to, and refuses the
-// checkout if that stall is not open for business.
-//
-// A cart may only contain items from one stall: each order belongs to a single
-// tenant, and payment goes to a single seller. Mixing stalls is rejected here
-// rather than silently attributing the whole order to the first one.
 func (h *CheckoutHandler) resolveCartTenant(ctx context.Context, items []CartItem) (string, error) {
 	variantIDs := make([]string, 0, len(items))
 	for _, item := range items {
@@ -215,7 +193,7 @@ func (h *CheckoutHandler) resolveCartTenant(ctx context.Context, items []CartIte
 	case 0:
 		return "", fmt.Errorf("none of the items in your cart are available")
 	case 1:
-		// ok
+
 	default:
 		return "", fmt.Errorf("your cart mixes items from different stalls — please check out one stall at a time")
 	}
@@ -232,8 +210,6 @@ func (h *CheckoutHandler) resolveCartTenant(ctx context.Context, items []CartIte
 		return "", fmt.Errorf("this stall is not available")
 	}
 
-	// An unapproved or suspended stall must not be able to take money, even
-	// if someone kept a direct link to one of its products.
 	if status != "approved" || !isActive || !canAcceptOrders {
 		return "", fmt.Errorf("this stall is not currently accepting orders")
 	}
@@ -241,12 +217,6 @@ func (h *CheckoutHandler) resolveCartTenant(ctx context.Context, items []CartIte
 	return tenantID, nil
 }
 
-// createPendingOrder creates an order (status "pending") plus its order_items
-// in a single transaction and returns the new order ID. The real payment state
-// is set later by the Stripe webhook.
-//
-// buyerID is empty for a guest checkout, in which case the order is identified
-// by customer_email alone.
 func (h *CheckoutHandler) createPendingOrder(
 	ctx context.Context,
 	tenantID, buyerID, customerEmail string,
@@ -256,19 +226,15 @@ func (h *CheckoutHandler) createPendingOrder(
 	if err != nil {
 		return "", err
 	}
-	// Rollback is a no-op after a successful commit
+
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	// Set the tenant GUC so row-level security allows the inserts
 	if _, err := tx.Exec(ctx,
 		"SELECT set_config('app.current_tenant_id', $1, true)", tenantID,
 	); err != nil {
 		return "", fmt.Errorf("failed to set tenant context: %w", err)
 	}
 
-	// buyer_id is optional (guest checkout) — store NULL when absent.
-	// user_id stays NULL: that column references the seller-side `users`
-	// table, and a shopper is never a row in it.
 	var buyerIDArg interface{}
 	if buyerID != "" {
 		buyerIDArg = buyerID
@@ -323,7 +289,6 @@ func (h *CheckoutHandler) createPendingOrder(
 		}
 	}
 
-	// Persist totals now that the line items are summed
 	if _, err = tx.Exec(ctx,
 		"UPDATE orders SET subtotal = $1, total = $2 WHERE id = $3",
 		subtotal, subtotal, orderID,
@@ -338,20 +303,16 @@ func (h *CheckoutHandler) createPendingOrder(
 	return orderID, nil
 }
 
-// HandleStripeWebhook processes events from Stripe
-// POST /webhooks/stripe
 func (h *CheckoutHandler) HandleStripeWebhook(w http.ResponseWriter, r *http.Request) {
-	// Read raw body — Stripe signature verification requires the raw bytes
+
 	payload, err := io.ReadAll(r.Body)
 	if err != nil {
 		http.Error(w, "failed to read body", http.StatusBadRequest)
 		return
 	}
 
-	// Verify webhook signature (prevents spoofed webhook calls)
 	webhookSecret := os.Getenv("STRIPE_WEBHOOK_SECRET")
-	// IgnoreAPIVersionMismatch: the Stripe account/CLI sends events on a newer
-	// API version than stripe-go pins; the fields we read are stable across them.
+
 	event, err := webhook.ConstructEventWithOptions(
 		payload,
 		r.Header.Get("Stripe-Signature"),
@@ -359,16 +320,15 @@ func (h *CheckoutHandler) HandleStripeWebhook(w http.ResponseWriter, r *http.Req
 		webhook.ConstructEventOptions{IgnoreAPIVersionMismatch: true},
 	)
 	if err != nil {
-		// Signature invalid — this could be an attack
+
 		http.Error(w, "invalid signature", http.StatusBadRequest)
 		return
 	}
 
-	// Handle the event type
 	switch event.Type {
 
 	case "checkout.session.completed":
-		// Payment succeeded — update order to "paid"
+
 		var s stripe.CheckoutSession
 		if err := json.Unmarshal(event.Data.Raw, &s); err != nil {
 			http.Error(w, "failed to parse session", http.StatusBadRequest)
@@ -377,19 +337,17 @@ func (h *CheckoutHandler) HandleStripeWebhook(w http.ResponseWriter, r *http.Req
 
 		orderID := s.Metadata["order_id"]
 		if orderID == "" {
-			// Log but don't fail — old sessions may not have this
+
 			fmt.Printf("WARNING: no order_id in Stripe session metadata %s\n", s.ID)
 			w.WriteHeader(http.StatusOK)
 			return
 		}
 
-		// PaymentIntent arrives as a struct reference — persist only its ID
 		var paymentIntentID string
 		if s.PaymentIntent != nil {
 			paymentIntentID = s.PaymentIntent.ID
 		}
 
-		// Mark order as paid
 		_, err := h.DB.Exec(r.Context(), `
             UPDATE orders
             SET status = 'paid',
@@ -405,12 +363,9 @@ func (h *CheckoutHandler) HandleStripeWebhook(w http.ResponseWriter, r *http.Req
 			return
 		}
 
-		// Counted here rather than at session creation: this is the
-		// point money actually moved.
 		telemetry.OrdersTotal.WithLabelValues("paid").Inc()
 		telemetry.OrderValueUSD.Observe(float64(s.AmountTotal) / 100)
 
-		// Decrease inventory for each ordered variant
 		go h.decrementInventory(orderID)
 
 		tenantID := s.Metadata["tenant_id"]
@@ -425,7 +380,6 @@ func (h *CheckoutHandler) HandleStripeWebhook(w http.ResponseWriter, r *http.Req
 			fmt.Printf("WARNING: queue unavailable, skipping confirmation email for order %s\n", orderID)
 		}
 
-		// Hand the paid order to the production pipeline
 		if h.Manufacturing != nil && tenantID != "" {
 			go func() {
 				if err := h.Manufacturing.EnqueueOrder(context.Background(), tenantID, orderID); err != nil {
@@ -434,7 +388,6 @@ func (h *CheckoutHandler) HandleStripeWebhook(w http.ResponseWriter, r *http.Req
 			}()
 		}
 
-		// Push the sale to the merchant's phone
 		if h.Push != nil && tenantID != "" {
 			orderTotal := float64(s.AmountTotal) / 100
 			customer := s.CustomerEmail
@@ -452,7 +405,7 @@ func (h *CheckoutHandler) HandleStripeWebhook(w http.ResponseWriter, r *http.Req
 		fmt.Printf("Order %s paid via Stripe session %s\n", orderID, s.ID)
 
 	case "checkout.session.expired":
-		// Session expired without payment — mark order as failed
+
 		var s stripe.CheckoutSession
 		if err := json.Unmarshal(event.Data.Raw, &s); err != nil {
 			fmt.Printf("ERROR: failed to parse expired session: %v\n", err)
@@ -469,20 +422,18 @@ func (h *CheckoutHandler) HandleStripeWebhook(w http.ResponseWriter, r *http.Req
 		}
 
 	case "payment_intent.payment_failed":
-		// Payment explicitly failed
+
 		fmt.Printf("Payment failed: %s\n", event.ID)
 
 	default:
-		// Log unknown events but return 200 (Stripe retries on non-200)
+
 		fmt.Printf("Unhandled Stripe event: %s\n", event.Type)
 	}
 
-	// Always return 200 — Stripe retries events that receive non-200
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write([]byte(`{"received":true}`))
 }
 
-// decrementInventory reduces stock_quantity for all items in an order
 func (h *CheckoutHandler) decrementInventory(orderID string) {
 	ctx := context.Background()
 	rows, err := h.DB.Query(ctx, `

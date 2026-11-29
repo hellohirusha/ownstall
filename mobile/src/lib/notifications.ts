@@ -6,30 +6,10 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { API_URL } from "./apollo";
 import { colors } from "../theme";
 
-// ─────────────────────────────────────────────────────────────
-// expo-notifications is imported LAZILY and never at module scope.
-//
-// SDK 53 removed remote push from Expo Go on Android, and the module throws
-// while it is being evaluated — `addPushTokenListener` calls
-// `warnOfExpoGoPushUsage`, which raises. A static import therefore kills the
-// app during Metro's module graph evaluation, before React renders anything:
-// you get a red "[runtime not ready]" screen at launch, on the login screen,
-// long before push is ever used.
-//
-// Deferring the import means Expo Go runs the whole app fine and simply has
-// no push, which is the correct degradation.
-// ─────────────────────────────────────────────────────────────
-
 type NotificationsModule = typeof import("expo-notifications");
 
-// `executionEnvironment` reports "storeClient" for Expo Go AND for a
-// dev-client build, and a dev build *does* support push — so it cannot tell
-// the two apart. `appOwnership` is "expo" only in Expo Go. It is marked
-// deprecated, but it is still the only discriminator that answers the
-// question we actually need answered.
 const isExpoGo = Constants.appOwnership === "expo";
 
-// The exact combination that throws on import.
 export const pushSupported = !(isExpoGo && Platform.OS === "android");
 
 let notificationsPromise: Promise<NotificationsModule> | null = null;
@@ -39,8 +19,6 @@ async function loadNotifications(): Promise<NotificationsModule | null> {
 
   if (!notificationsPromise) {
     notificationsPromise = import("expo-notifications").then(async (module) => {
-      // How notifications appear while the app is in the foreground.
-      // SDK 53+ replaced shouldShowAlert with shouldShowBanner/shouldShowList.
       module.setNotificationHandler({
         handleNotification: async () => ({
           shouldPlaySound: true,
@@ -56,17 +34,12 @@ async function loadNotifications(): Promise<NotificationsModule | null> {
   try {
     return await notificationsPromise;
   } catch (e) {
-    // Reset so a later attempt is not stuck on a rejected promise
     notificationsPromise = null;
     console.log("expo-notifications unavailable:", e);
     return null;
   }
 }
 
-// Request permission and get this device's Expo push token.
-// Returns null when push is unavailable (simulator, denied permission,
-// no EAS projectId, or Expo Go on Android — which cannot receive push
-// since SDK 53).
 export async function registerForPushNotifications(): Promise<string | null> {
   if (!pushSupported) {
     console.log(
@@ -97,7 +70,6 @@ export async function registerForPushNotifications(): Promise<string | null> {
     return null;
   }
 
-  // Android needs a channel before any notification is shown
   if (Platform.OS === "android") {
     await Notifications.setNotificationChannelAsync("default", {
       name: "Ownstall",
@@ -107,7 +79,6 @@ export async function registerForPushNotifications(): Promise<string | null> {
     });
   }
 
-  // projectId is required — EAS sets it in app config at build time
   const projectId =
     Constants.expoConfig?.extra?.eas?.projectId ??
     Constants.easConfig?.projectId;
@@ -128,7 +99,6 @@ export async function registerForPushNotifications(): Promise<string | null> {
   }
 }
 
-// Send the push token to the backend so it can notify this device
 export async function savePushToken(token: string): Promise<void> {
   const accessToken = await AsyncStorage.getItem("access_token");
   if (!accessToken) return;
@@ -148,7 +118,7 @@ export async function savePushToken(token: string): Promise<void> {
         `,
         variables: {
           token,
-          platform: Platform.OS, // "ios" or "android"
+          platform: Platform.OS,
         },
       }),
     });
@@ -162,8 +132,6 @@ export async function savePushToken(token: string): Promise<void> {
   }
 }
 
-// Called after sign-in — safe to call repeatedly, and a no-op wherever push
-// is unavailable. Never throws: push is not required to use the app.
 export async function initNotifications(): Promise<void> {
   try {
     const token = await registerForPushNotifications();

@@ -11,13 +11,8 @@ import (
 	sentryhttp "github.com/getsentry/sentry-go/http"
 )
 
-// sentryEnabled records whether Init actually configured a DSN, so the
-// middleware and capture helpers can skip work when it did not.
 var sentryEnabled bool
 
-// InitSentry configures error reporting. With no SENTRY_DSN it is a
-// no-op and reports no error: error tracking is optional, and its
-// absence must not stop the API from booting.
 func InitSentry() error {
 	dsn := os.Getenv("SENTRY_DSN")
 	if dsn == "" {
@@ -40,44 +35,34 @@ func InitSentry() error {
 	return nil
 }
 
-// SentryEnabled reports whether errors are actually being sent.
 func SentryEnabled() bool { return sentryEnabled }
 
-// scrub strips credentials from an event before it leaves the process.
-// Sentry stores what it receives, so anything sensitive has to be
-// removed here rather than filtered in the UI later.
 func scrub(event *sentry.Event, _ *sentry.EventHint) *sentry.Event {
 	if event.Request != nil {
 		for _, header := range []string{"Authorization", "Cookie", "X-Metrics-Token", "Stripe-Signature"} {
 			delete(event.Request.Headers, header)
 		}
-		// Query strings can carry tokens from email links
+
 		event.Request.QueryString = ""
-		// Request bodies hold GraphQL variables: passwords on the
-		// signup mutation, customer details everywhere else.
+
 		event.Request.Data = ""
 	}
 	return event
 }
 
-// SentryMiddleware recovers panics and attaches request context to
-// reported errors.
 func SentryMiddleware(next http.Handler) http.Handler {
 	if !sentryEnabled {
 		return next
 	}
 
 	handler := sentryhttp.New(sentryhttp.Options{
-		// chi's Recoverer already returns a 500 for panics; re-panicking
-		// here lets it keep doing that after Sentry has recorded them.
+
 		Repanic: true,
 		Timeout: 2 * time.Second,
 	})
 	return handler.Handle(next)
 }
 
-// CaptureError reports an error with tags. Safe to call when Sentry is
-// disabled.
 func CaptureError(ctx context.Context, err error, tags map[string]string) {
 	if err == nil || !sentryEnabled {
 		return
@@ -99,7 +84,6 @@ func CaptureError(ctx context.Context, err error, tags map[string]string) {
 	})
 }
 
-// FlushSentry drains the send queue at shutdown.
 func FlushSentry() {
 	if sentryEnabled {
 		sentry.Flush(2 * time.Second)

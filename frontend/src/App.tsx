@@ -35,7 +35,7 @@ import { OrderSuccessPage } from "./pages/store/OrderSuccess";
 function App() {
   return (
     <Routes>
-      {/* Public marketing + company pages share one header and footer */}
+
       <Route element={<PublicLayout />}>
         <Route path="/" element={<LandingPage />} />
         <Route path="/about" element={<AboutPage />} />
@@ -44,7 +44,7 @@ function App() {
         <Route path="/privacy" element={<PrivacyPage />} />
         <Route path="/stores" element={<StoreFinderPage />} />
 
-        {/* Buyer account — same public chrome, but signed-in only */}
+
         <Route
           path="/account"
           element={
@@ -58,12 +58,12 @@ function App() {
       <Route path="/signup" element={<Signup />} />
       <Route path="/login" element={<Login />} />
 
-      {/* Buyer auth — standalone, no site chrome */}
+
       <Route path="/account/login" element={<BuyerLogin />} />
       <Route path="/account/signup" element={<BuyerSignup />} />
 
-      {/* Platform operator console — kept off the tenant /admin prefix so the
-          two dashboards can never be confused for one another */}
+
+
       <Route path="/platform/login" element={<PlatformLogin />} />
       <Route
         path="/platform"
@@ -74,7 +74,7 @@ function App() {
         }
       />
 
-      {/* Admin (store owner) — every page below needs a tenant session */}
+
       <Route
         element={
           <RequireAuth scope="tenant">
@@ -85,7 +85,7 @@ function App() {
         <Route path="/admin/stall" element={<StallProfilePage />} />
         <Route path="/admin/products" element={<ProductsPage />} />
         <Route path="/admin/products/new" element={<NewProductPage />} />
-        {/* No admin product-detail page yet — send stale links back to the list */}
+
         <Route
           path="/admin/products/:id"
           element={<Navigate to="/admin/products" replace />}
@@ -93,13 +93,13 @@ function App() {
         <Route path="/admin/orders" element={<OrdersPage />} />
         <Route path="/admin/notify" element={<NotifyPage />} />
         <Route path="/admin/reply" element={<ReplyPage />} />
-        {/* Static segment outranks :id in v7 route ranking */}
+
         <Route path="/admin/reply/metrics" element={<ReplyMetricsPage />} />
         <Route path="/admin/reply/:id" element={<TicketDetailPage />} />
         <Route path="/admin/hire" element={<HireMePage />} />
         <Route path="/admin/manufacturing" element={<ManufacturingPage />} />
         <Route path="/admin/ai" element={<AIFeaturesPage />} />
-        {/* Stripe onboarding return/refresh URL — back to the dashboard */}
+
         <Route
           path="/admin/hire/onboarding"
           element={<Navigate to="/admin/hire" replace />}
@@ -110,7 +110,7 @@ function App() {
         />
       </Route>
 
-      {/* Storefront (shoppers) */}
+
       <Route path="/store" element={<StorefrontPage />} />
       <Route
         path="/store/:subdomain/products/:slug"
@@ -120,7 +120,7 @@ function App() {
       <Route path="/cart" element={<CartPage />} />
       <Route path="/order/success" element={<OrderSuccessPage />} />
 
-      {/* Unknown URLs go home instead of rendering a blank page */}
+
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

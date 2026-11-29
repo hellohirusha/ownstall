@@ -1,11 +1,3 @@
-// Package ai wraps the LLM provider behind one small client.
-//
-// The provider is Groq by default (free tier, OpenAI-compatible wire
-// format), with OpenAI as a drop-in fallback when only OPENAI_API_KEY
-// is set. Every call is metered: token usage is priced, accumulated
-// against a monthly budget, and written to ai_logs. When the budget is
-// spent the circuit breaker opens and calls fail fast instead of
-// quietly running up a bill.
 package ai
 
 import (
@@ -15,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"strconv"
@@ -29,60 +22,44 @@ import (
 )
 
 const (
-	groqBaseURL   = "https://api.groq.com/openai/v1"
-	openAIBaseURL = "https://api.openai.com/v1"
+	groqBaseURL = "https://api.groq.com/openai/v1"
 
-	// defaultGroqModel is current as of Aug 2026. The llama-3.1-70b
-	// generation the day-8 guide names has been decommissioned.
-	defaultGroqModel   = "llama-3.3-70b-versatile"
-	defaultOpenAIModel = "gpt-4o-mini"
+	defaultGroqModel       = "openai/gpt-oss-120b"
+	defaultGroqVisionModel = "qwen/qwen3.8-27b"
 
-	// Vision models are separate: the default chat model is text-only,
-	// so image QA overrides the model per request. Qwen is the
-	// image-capable model Groq currently serves; it is also a
-	// reasoning model, hence stripReasoning below.
-	defaultGroqVisionModel   = "qwen/qwen3.6-27b"
-	defaultOpenAIVisionModel = "gpt-4o-mini"
-
-	// defaultCostLimitUSD is the fallback monthly budget. Sscanf leaves
-	// the target untouched on a malformed value, so an unparseable or
-	// zero AI_MONTHLY_COST_LIMIT_USD must fall back here rather than
-	// wedging the breaker permanently open at $0.
-	defaultCostLimitUSD = 50.0
+	defaultCostLimitUSD = 10.0
 
 	maxAttempts = 3
-
-	// maxRetryAfter caps how long a provider's Retry-After hint can
-	// stall one request.
-	maxRetryAfter = 20 * time.Second
 )
 
-// ErrDisabled is returned when no provider API key is configured.
-// AI features degrade to no-ops rather than taking the process down.
-var ErrDisabled = errors.New("ai: no provider configured (set GROQ_API_KEY or OPENAI_API_KEY)")
+var (
+	ErrDisabled = errors.New(
+		"ai: disabled; configure GROQ_API_KEY",
+	)
+	ErrCostLimit = errors.New(
+		"ai: estimated usage limit reached",
+	)
+	ErrRateLimited = errors.New(
+		"ai: quota unavailable; try again later",
+	)
+	ErrLimiterUnavailable = errors.New(
+		"ai: quota coordination unavailable",
+	)
+	ErrInvalidResponse = errors.New(
+		"ai: provider returned an unusable response",
+	)
+)
 
-// ErrCostLimit is returned when the monthly budget is exhausted.
-var ErrCostLimit = errors.New("ai: monthly cost limit exceeded, circuit breaker open")
+var httpClient = &http.Client{Timeout: 25 * time.Second}
 
-var httpClient = &http.Client{Timeout: 60 * time.Second}
-
-// pricing is USD per million tokens, keyed by model prefix.
-// Approximate published list prices — good enough to keep a budget.
 var pricing = map[string]struct{ input, output float64 }{
-	"llama-3.3-70b":    {0.59, 0.79},
-	"llama-3.1-8b":     {0.05, 0.08},
-	"llama-4-scout":    {0.11, 0.34},
-	"llama-4-maverick": {0.20, 0.60},
-	"gpt-4o-mini":      {0.15, 0.60},
-	"gpt-4o":           {2.50, 10.00},
+	"openai/gpt-oss-120b": {0.15, 0.60},
+	"openai/gpt-oss-20b":  {0.075, 0.30},
+	"qwen/qwen3.8-27b":    {0.80, 4.00},
 }
 
-// fallbackPricing is used for unrecognised models. Deliberately on the
-// expensive side so an unknown model trips the breaker early rather
-// than late.
-var fallbackPricing = struct{ input, output float64 }{1.00, 2.00}
+var fallbackPricing = struct{ input, output float64 }{1.00, 4.00}
 
-// Client is a metered LLM client. Safe for concurrent use.
 type Client struct {
 	db      *pgxpool.Pool
 	apiKey  string
@@ -92,55 +69,70 @@ type Client struct {
 	visionModel  string
 	costLimitUSD float64
 
-	// costMicro is month-to-date spend in micro-dollars (1e-6 USD),
-	// matching the NUMERIC(10,6) precision of ai_logs.cost_usd.
-	// An integer keeps the accumulator race-free.
+	limiter   Limiter
+	configErr error
+
 	costMicro atomic.Int64
 	requests  atomic.Int64
 
-	// mu guards the reseed of the month-to-date accumulator
 	mu     sync.Mutex
-	period string // "2006-01" of the currently loaded totals
+	period string
 }
 
-// NewClient builds a client from the environment. It never panics: with
-// no API key it returns a disabled client whose calls fail with
-// ErrDisabled, so the API still boots without AI configured.
-func NewClient(db *pgxpool.Pool) *Client {
-	c := &Client{db: db, costLimitUSD: defaultCostLimitUSD}
-
-	if key := os.Getenv("GROQ_API_KEY"); key != "" {
-		c.apiKey = key
-		c.baseURL = groqBaseURL
-		c.model = envOr("GROQ_MODEL", defaultGroqModel)
-		c.visionModel = envOr("GROQ_VISION_MODEL", defaultGroqVisionModel)
-	} else if key := os.Getenv("OPENAI_API_KEY"); key != "" {
-		c.apiKey = key
-		c.baseURL = openAIBaseURL
-		c.model = envOr("OPENAI_MODEL", defaultOpenAIModel)
-		c.visionModel = envOr("OPENAI_VISION_MODEL", defaultOpenAIVisionModel)
+func NewClient(db *pgxpool.Pool, limiters ...Limiter) *Client {
+	c := &Client{
+		db:           db,
+		baseURL:      groqBaseURL,
+		apiKey:       strings.TrimSpace(os.Getenv("GROQ_API_KEY")),
+		model:        envOr("GROQ_MODEL", defaultGroqModel),
+		visionModel:  envOr("GROQ_VISION_MODEL", defaultGroqVisionModel),
+		costLimitUSD: defaultCostLimitUSD,
 	}
 
-	if raw := os.Getenv("AI_MONTHLY_COST_LIMIT_USD"); raw != "" {
-		if limit, err := strconv.ParseFloat(strings.TrimSpace(raw), 64); err == nil && limit > 0 {
-			c.costLimitUSD = limit
+	if len(limiters) > 0 {
+		c.limiter = limiters[0]
+	}
+
+	if raw := strings.TrimSpace(os.Getenv("AI_MONTHLY_COST_LIMIT_USD")); raw != "" {
+		limit, err := strconv.ParseFloat(raw, 64)
+		if err != nil || math.IsNaN(limit) || math.IsInf(limit, 0) || limit < 0 {
+			c.configErr = errors.New(
+				"ai: AI_MONTHLY_COST_LIMIT_USD must be a finite number >= 0",
+			)
+			c.costLimitUSD = 0
+			return c
 		}
+		c.costLimitUSD = limit
+	}
+
+	switch c.model {
+	case defaultGroqModel, "openai/gpt-oss-20b":
+	default:
+		c.configErr = fmt.Errorf("ai: unsupported text model %q", c.model)
+	}
+
+	if c.visionModel != defaultGroqVisionModel {
+		c.configErr = fmt.Errorf(
+			"ai: unsupported vision model %q",
+			c.visionModel,
+		)
 	}
 
 	return c
 }
 
-// Enabled reports whether a provider is configured.
-func (c *Client) Enabled() bool { return c.apiKey != "" }
+func (c *Client) Enabled() bool {
+	return c.apiKey != "" && c.configErr == nil && c.limiter != nil
+}
 
-// Model returns the chat model in use (empty when disabled).
+func (c *Client) ConfigurationError() error {
+	return c.configErr
+}
+
 func (c *Client) Model() string { return c.model }
 
-// VisionModel returns the model to set on Request.Model when the
-// request carries images.
 func (c *Client) VisionModel() string { return c.visionModel }
 
-// modelFor resolves the model a request runs against.
 func (c *Client) modelFor(override string) string {
 	if override != "" {
 		return override
@@ -148,45 +140,61 @@ func (c *Client) modelFor(override string) string {
 	return c.model
 }
 
-// Image is one image attached to a request, for vision-capable models.
 type Image struct {
-	// DataURI is a self-contained "data:image/jpeg;base64,..." value.
-	// Sending bytes rather than a URL keeps the provider from having to
-	// reach our storage host.
 	DataURI string
 }
 
-// Request is one completion. Feature, TenantID and ReferenceID are not
-// sent to the provider — they label the ai_logs row this call writes.
 type Request struct {
-	Feature     string // 'copy_gen', 'recommendations', 'auto_reply', 'image_qa'
-	TenantID    string // optional
-	ReferenceID string // optional: product_id, ticket_id, ...
+	Feature     string
+	TenantID    string
+	ReferenceID string
+
+	Schema *JSONSchema
+
+	Validate func(string) error
 
 	System string
 	User   string
 	Images []Image
 
-	// Model overrides the client's default for this call. Set it from
-	// Client.VisionModel() when Images is non-empty — the default chat
-	// model cannot accept images.
 	Model string
 
-	// ReasoningEffort is only meaningful for reasoning models. "none"
-	// suppresses the <think> trace, which on the vision model cuts a
-	// reply from ~900 completion tokens to ~80 — the difference
-	// between fitting the free tier's token-per-minute budget and
-	// exhausting it on a single image.
 	ReasoningEffort string
 
 	MaxTokens   int
 	Temperature float64
 }
 
-// Complete runs one chat completion and returns the message content.
+type JSONSchema struct {
+	Name   string         `json:"name"`
+	Strict bool           `json:"strict"`
+	Schema map[string]any `json:"schema"`
+}
+
+type responseFormat struct {
+	Type       string      `json:"type"`
+	JSONSchema *JSONSchema `json:"json_schema"`
+}
+
+type attemptResult struct {
+	content string
+	usage   usage
+	status  int
+	headers http.Header
+	retry   bool
+	wait    time.Duration
+	err     error
+}
+
 func (c *Client) Complete(ctx context.Context, req Request) (string, error) {
-	if !c.Enabled() {
+	if c.configErr != nil {
+		return "", c.configErr
+	}
+	if c.apiKey == "" {
 		return "", ErrDisabled
+	}
+	if c.limiter == nil {
+		return "", ErrLimiterUnavailable
 	}
 	if err := c.checkBudget(ctx); err != nil {
 		return "", err
@@ -195,29 +203,22 @@ func (c *Client) Complete(ctx context.Context, req Request) (string, error) {
 	model := c.modelFor(req.Model)
 
 	start := time.Now()
-	body, usage, err := c.post(ctx, req, model)
+	body, used, err := c.post(ctx, req, model)
 	latency := time.Since(start)
 
-	cost := priceOf(model, usage)
-	if err == nil {
-		c.costMicro.Add(int64(cost * 1_000_000))
-		c.requests.Add(1)
-	}
-	c.log(req, model, usage, cost, latency, err)
-	// ai_logs is the durable record; this is the same data in a form a
-	// dashboard can alert on without querying Postgres.
+	cost := priceOf(model, used)
+	c.costMicro.Add(int64(math.Round(cost * 1_000_000)))
+	c.requests.Add(1)
+
+	c.log(req, model, used, cost, latency, err)
 	telemetry.ObserveAICall(req.Feature, err == nil, cost, latency)
 
 	if err != nil {
 		return "", err
 	}
-	return stripReasoning(body), nil
+	return body, nil
 }
 
-// stripReasoning removes the <think>...</think> trace that reasoning
-// models emit before their answer. Left in place it becomes part of a
-// published product description, and its braces defeat JSON
-// extraction.
 func stripReasoning(s string) string {
 	for {
 		start := strings.Index(s, "<think>")
@@ -226,8 +227,7 @@ func stripReasoning(s string) string {
 		}
 		end := strings.Index(s[start:], "</think>")
 		if end < 0 {
-			// Truncated mid-thought (hit the token ceiling): everything
-			// from the opening tag on is reasoning, not answer.
+
 			return strings.TrimSpace(s[:start])
 		}
 		s = s[:start] + s[start+end+len("</think>"):]
@@ -235,29 +235,17 @@ func stripReasoning(s string) string {
 	return strings.TrimSpace(s)
 }
 
-// CompleteJSON runs a completion that must return a single JSON object,
-// and strips any markdown fencing or prose the model wraps it in.
 func (c *Client) CompleteJSON(ctx context.Context, req Request) (string, error) {
+	if req.Schema == nil || !req.Schema.Strict {
+		return "", errors.New("ai: CompleteJSON requires a strict JSON schema")
+	}
+
 	req.System = strings.TrimSpace(req.System) +
-		"\n\nIMPORTANT: Respond with a single valid JSON object and nothing else. " +
-		"No markdown, no code fences, no preamble."
+		"\nReturn exactly one JSON object matching the supplied schema."
 
-	raw, err := c.Complete(ctx, req)
-	if err != nil {
-		return "", err
-	}
-
-	obj := ExtractJSON(raw)
-	if obj == "" {
-		return "", fmt.Errorf("ai: no JSON object in response: %.120q", raw)
-	}
-	return obj, nil
+	return c.Complete(ctx, req)
 }
 
-// ExtractJSON pulls the first balanced JSON object out of a model
-// response. Small models routinely ignore "JSON only" and wrap the
-// object in ```json fences or a sentence of explanation, which is the
-// single most common cause of parse failures.
 func ExtractJSON(s string) string {
 	depth, start, inString, escaped := 0, -1, false, false
 
@@ -270,7 +258,7 @@ func ExtractJSON(s string) string {
 		case r == '"':
 			inString = !inString
 		case inString:
-			// literal text, no structural meaning
+
 		case r == '{':
 			if depth == 0 {
 				start = i
@@ -286,8 +274,6 @@ func ExtractJSON(s string) string {
 	return ""
 }
 
-// Stats reports month-to-date usage, read from ai_logs so the numbers
-// survive a restart.
 type Stats struct {
 	TotalRequests      int64
 	TotalCostUSD       float64
@@ -298,12 +284,9 @@ type Stats struct {
 	CircuitBreakerOpen bool
 }
 
-// Stats returns current usage. It reseeds from the database so a
-// long-lived process reflects work done by the worker too.
 func (c *Client) Stats(ctx context.Context) Stats {
 	if err := c.reseed(ctx, time.Now().UTC().Format("2006-01")); err != nil {
-		// Fall through to in-memory totals — stats must not error out
-		// the dashboard just because the log table is unreachable.
+
 		_ = err
 	}
 
@@ -319,18 +302,16 @@ func (c *Client) Stats(ctx context.Context) Stats {
 	}
 }
 
-// ── internals ────────────────────────────────────────────────
-
 type chatRequest struct {
-	Model           string        `json:"model"`
-	Messages        []chatMessage `json:"messages"`
-	MaxTokens       int           `json:"max_tokens,omitempty"`
-	Temperature     float64       `json:"temperature"`
-	ReasoningEffort string        `json:"reasoning_effort,omitempty"`
+	Model            string          `json:"model"`
+	Messages         []chatMessage   `json:"messages"`
+	MaxTokens        int             `json:"max_completion_tokens"`
+	Temperature      float64         `json:"temperature"`
+	ReasoningEffort  string          `json:"reasoning_effort"`
+	IncludeReasoning bool            `json:"include_reasoning"`
+	ResponseFormat   *responseFormat `json:"response_format,omitempty"`
 }
 
-// Content is either a plain string or a []contentPart (vision), which
-// is why it is typed as any rather than string.
 type chatMessage struct {
 	Role    string `json:"role"`
 	Content any    `json:"content"`
@@ -348,11 +329,16 @@ type imageURLPart struct {
 
 type chatResponse struct {
 	Choices []struct {
-		Message struct {
-			Content string `json:"content"`
+		FinishReason string `json:"finish_reason"`
+		Message      struct {
+			Content   *string           `json:"content"`
+			Refusal   *string           `json:"refusal"`
+			ToolCalls []json.RawMessage `json:"tool_calls"`
 		} `json:"message"`
 	} `json:"choices"`
+
 	Usage usage `json:"usage"`
+
 	Error *struct {
 		Message string `json:"message"`
 		Type    string `json:"type"`
@@ -364,20 +350,61 @@ type usage struct {
 	CompletionTokens int `json:"completion_tokens"`
 }
 
-// post sends the completion, retrying on rate limits and transient
-// upstream failures. Groq's free tier allows ~30 requests/minute and a
-// copy generation burst is six calls, so 429s are routine rather than
-// exceptional.
-func (c *Client) post(ctx context.Context, req Request, model string) (string, usage, error) {
+func (c *Client) post(
+	ctx context.Context,
+	req Request,
+	model string,
+) (string, usage, error) {
+	if req.MaxTokens == 0 {
+		req.MaxTokens = 1024
+	}
+	if req.MaxTokens < 1 {
+		return "", usage{}, errors.New("ai: MaxTokens must be positive")
+	}
+
+	switch model {
+	case "openai/gpt-oss-120b", "openai/gpt-oss-20b":
+		if len(req.Images) != 0 {
+			return "", usage{}, errors.New("ai: selected text model cannot accept images")
+		}
+		if req.ReasoningEffort == "" {
+			req.ReasoningEffort = "low"
+		}
+		if req.ReasoningEffort != "low" &&
+			req.ReasoningEffort != "medium" &&
+			req.ReasoningEffort != "high" {
+			return "", usage{}, errors.New("ai: invalid GPT-OSS reasoning effort")
+		}
+
+	case "qwen/qwen3.8-27b":
+		if req.ReasoningEffort == "" {
+			req.ReasoningEffort = "none"
+		}
+		switch req.ReasoningEffort {
+		case "none", "default", "low", "medium", "high":
+		default:
+			return "", usage{}, errors.New("ai: invalid Qwen reasoning effort")
+		}
+
+	default:
+		return "", usage{}, fmt.Errorf("ai: unsupported model %q", model)
+	}
+
 	payload := chatRequest{
-		Model:           model,
-		MaxTokens:       req.MaxTokens,
-		Temperature:     req.Temperature,
-		ReasoningEffort: req.ReasoningEffort,
+		Model:            model,
+		MaxTokens:        req.MaxTokens,
+		Temperature:      req.Temperature,
+		ReasoningEffort:  req.ReasoningEffort,
+		IncludeReasoning: false,
 	}
-	if payload.MaxTokens == 0 {
-		payload.MaxTokens = 1024
+
+	if req.Schema != nil {
+		payload.ResponseFormat = &responseFormat{
+			Type:       "json_schema",
+			JSONSchema: req.Schema,
+		}
 	}
+
 	if req.System != "" {
 		payload.Messages = append(payload.Messages, chatMessage{
 			Role: "system", Content: req.System,
@@ -406,142 +433,247 @@ func (c *Client) post(ctx context.Context, req Request, model string) (string, u
 		return "", usage{}, fmt.Errorf("ai: encode request: %w", err)
 	}
 
+	schemaBytes := 0
+	if req.Schema != nil {
+		b, err := json.Marshal(req.Schema)
+		if err != nil {
+			return "", usage{}, fmt.Errorf("ai: encode schema: %w", err)
+		}
+		schemaBytes = len(b)
+	}
+
+	reservedTokens := (len(req.System)+len(req.User)+schemaBytes+2)/3 +
+		req.MaxTokens + 256 + len(req.Images)*2048
+
+	var total usage
 	var lastErr error
-	var retryAfter time.Duration
+	var retryDelay time.Duration
 
-	for attempt := range maxAttempts {
-		if attempt > 0 {
-			// Exponential backoff, unless the provider told us exactly
-			// how long to wait. Token-per-minute limits need the best
-			// part of a minute, which no backoff curve would guess.
-			delay := time.Duration(1<<(attempt-1)) * time.Second
-			if retryAfter > 0 {
-				delay = retryAfter
-			}
-			select {
-			case <-ctx.Done():
-				return "", usage{}, ctx.Err()
-			case <-time.After(delay):
+	for attempt := 0; attempt < maxAttempts; attempt++ {
+		if retryDelay > 0 {
+			if err := waitForQuota(ctx, retryDelay); err != nil {
+				return "", total, err
 			}
 		}
 
-		content, u, retryable, wait, err := c.attempt(ctx, encoded)
-		if err == nil {
-			return content, u, nil
+		reservation, err := c.limiter.Reserve(ctx, model, reservedTokens)
+		if err != nil {
+			return "", total, err
 		}
-		lastErr = err
-		retryAfter = wait
-		if !retryable {
+
+		result := c.attempt(ctx, encoded)
+
+		total.PromptTokens += result.usage.PromptTokens
+		total.CompletionTokens += result.usage.CompletionTokens
+
+		accountCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		reconcileErr := reservation.Reconcile(
+			accountCtx,
+			result.usage.PromptTokens+result.usage.CompletionTokens,
+		)
+		observeErr := c.limiter.Observe(
+			accountCtx,
+			model,
+			result.status,
+			result.headers,
+		)
+		cancel()
+
+		if reconcileErr != nil || observeErr != nil {
+			return "", total, fmt.Errorf(
+				"%w: %v",
+				ErrLimiterUnavailable,
+				errors.Join(reconcileErr, observeErr),
+			)
+		}
+
+		if result.err == nil {
+			body := strings.TrimSpace(stripReasoning(result.content))
+			if body == "" {
+				result.err = fmt.Errorf("%w: empty content", ErrInvalidResponse)
+			} else if req.Schema != nil &&
+				(!json.Valid([]byte(body)) || !strings.HasPrefix(body, "{")) {
+				result.err = fmt.Errorf("%w: invalid JSON object", ErrInvalidResponse)
+			} else if req.Validate != nil {
+				if err := req.Validate(body); err != nil {
+					result.err = fmt.Errorf("%w: %v", ErrInvalidResponse, err)
+				}
+			}
+
+			if result.err == nil {
+				return body, total, nil
+			}
+
+			result.retry = false
+		}
+
+		lastErr = result.err
+		if !result.retry {
 			break
 		}
+
+		retryDelay = result.wait
+		if retryDelay <= 0 {
+			retryDelay = time.Duration(1<<attempt) * time.Second
+		}
 	}
-	return "", usage{}, lastErr
+
+	return "", total, lastErr
 }
 
-// parseRetryAfter reads the Retry-After header, which the provider
-// sends in seconds. Capped so a long limit window cannot pin a request
-// open for minutes.
 func parseRetryAfter(h http.Header) time.Duration {
 	raw := strings.TrimSpace(h.Get("Retry-After"))
 	if raw == "" {
 		return 0
 	}
-	secs, err := strconv.ParseFloat(raw, 64)
-	if err != nil || secs <= 0 {
-		return 0
+
+	if seconds, err := strconv.ParseFloat(raw, 64); err == nil &&
+		!math.IsNaN(seconds) && !math.IsInf(seconds, 0) && seconds > 0 {
+
+		maxSeconds := float64(math.MaxInt64) / float64(time.Second)
+		if seconds >= maxSeconds {
+			return time.Duration(math.MaxInt64)
+		}
+		return time.Duration(seconds * float64(time.Second))
 	}
-	wait := time.Duration(secs * float64(time.Second))
-	if wait > maxRetryAfter {
-		return maxRetryAfter
+
+	if when, err := http.ParseTime(raw); err == nil {
+		if delay := time.Until(when); delay > 0 {
+			return delay
+		}
 	}
-	return wait
+	return 0
 }
 
-// attempt makes a single HTTP call. The bool reports whether a retry
-// could plausibly succeed; the duration is the provider's own
-// Retry-After hint, zero when it gave none.
-func (c *Client) attempt(ctx context.Context, encoded []byte) (string, usage, bool, time.Duration, error) {
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost,
-		c.baseURL+"/chat/completions", bytes.NewReader(encoded))
-	if err != nil {
-		return "", usage{}, false, 0, fmt.Errorf("ai: build request: %w", err)
-	}
-	httpReq.Header.Set("Content-Type", "application/json")
-	httpReq.Header.Set("Authorization", "Bearer "+c.apiKey)
+func (c *Client) attempt(ctx context.Context, encoded []byte) attemptResult {
+	var result attemptResult
 
-	resp, err := httpClient.Do(httpReq)
+	req, err := http.NewRequestWithContext(
+		ctx,
+		http.MethodPost,
+		c.baseURL+"/chat/completions",
+		bytes.NewReader(encoded),
+	)
 	if err != nil {
-		return "", usage{}, true, 0, fmt.Errorf("ai: request failed: %w", err)
+		result.err = fmt.Errorf("ai: build request: %w", err)
+		return result
+	}
+
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+c.apiKey)
+
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		result.err = fmt.Errorf("ai: request failed: %w", err)
+		result.retry = ctx.Err() == nil
+		return result
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if err != nil {
-		return "", usage{}, true, 0, fmt.Errorf("ai: read response: %w", err)
+	result.status = resp.StatusCode
+	result.headers = resp.Header.Clone()
+	result.wait = parseRetryAfter(resp.Header)
+
+	if resp.StatusCode == http.StatusTooManyRequests && result.wait == 0 {
+		result.wait = time.Minute
 	}
 
-	retryAfter := parseRetryAfter(resp.Header)
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, (1<<20)+1))
+	if err != nil {
+		result.err = fmt.Errorf("ai: read response: %w", err)
+		return result
+	}
+	if len(raw) > 1<<20 {
+		result.err = fmt.Errorf("%w: response too large", ErrInvalidResponse)
+		return result
+	}
 
 	var parsed chatResponse
-	if err := json.Unmarshal(raw, &parsed); err != nil {
-		return "", usage{}, resp.StatusCode >= 500, retryAfter,
-			fmt.Errorf("ai: decode response (HTTP %d): %w", resp.StatusCode, err)
-	}
+	decodeErr := json.Unmarshal(raw, &parsed)
+	result.usage = parsed.Usage
 
 	if resp.StatusCode != http.StatusOK {
-		msg := http.StatusText(resp.StatusCode)
-		if parsed.Error != nil {
-			msg = parsed.Error.Message
+		result.retry = resp.StatusCode == http.StatusTooManyRequests ||
+			resp.StatusCode >= 500
+
+		if resp.StatusCode == http.StatusTooManyRequests {
+			result.err = ErrRateLimited
+			return result
 		}
-		retryable := resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500
-		return "", parsed.Usage, retryable, retryAfter,
-			fmt.Errorf("ai: provider error (HTTP %d): %s", resp.StatusCode, msg)
+
+		message := http.StatusText(resp.StatusCode)
+		if parsed.Error != nil {
+			message = parsed.Error.Message
+		}
+		result.err = fmt.Errorf(
+			"ai: provider error (HTTP %d): %.240s",
+			resp.StatusCode,
+			message,
+		)
+		return result
 	}
 
-	if len(parsed.Choices) == 0 {
-		return "", parsed.Usage, true, retryAfter, errors.New("ai: provider returned no choices")
+	if decodeErr != nil {
+		result.err = fmt.Errorf("%w: malformed provider envelope", ErrInvalidResponse)
+		return result
+	}
+	if len(parsed.Choices) != 1 {
+		result.err = fmt.Errorf("%w: expected one choice", ErrInvalidResponse)
+		return result
 	}
 
-	return parsed.Choices[0].Message.Content, parsed.Usage, false, 0, nil
+	choice := parsed.Choices[0]
+	if choice.FinishReason != "stop" {
+		result.err = fmt.Errorf(
+			"%w: generation finished with %q",
+			ErrInvalidResponse,
+			choice.FinishReason,
+		)
+		return result
+	}
+	if choice.Message.Refusal != nil && *choice.Message.Refusal != "" {
+		result.err = fmt.Errorf("%w: model refused the request", ErrInvalidResponse)
+		return result
+	}
+	if len(choice.Message.ToolCalls) != 0 {
+		result.err = fmt.Errorf("%w: unexpected tool call", ErrInvalidResponse)
+		return result
+	}
+	if choice.Message.Content == nil {
+		result.err = fmt.Errorf("%w: missing content", ErrInvalidResponse)
+		return result
+	}
+
+	result.content = *choice.Message.Content
+	return result
 }
 
 func priceOf(model string, u usage) float64 {
-	price := fallbackPricing
-	for prefix, p := range pricing {
-		// Groq prefixes vision models with the vendor
-		// ("meta-llama/llama-4-scout-..."), so match on substring
-		// rather than requiring the model id to start with the key.
-		if strings.Contains(model, prefix) {
-			price = p
-			break
-		}
+	price, ok := pricing[model]
+	if !ok {
+		price = fallbackPricing
 	}
 	return (float64(u.PromptTokens)*price.input +
 		float64(u.CompletionTokens)*price.output) / 1_000_000
 }
 
-// checkBudget opens the circuit breaker once month-to-date spend
-// reaches the limit.
 func (c *Client) checkBudget(ctx context.Context) error {
-	period := time.Now().UTC().Format("2006-01")
-	if err := c.reseed(ctx, period); err != nil {
-		// Budget state unknown. Allowing the call is the lesser evil:
-		// the limit is a cost guard, not a correctness guarantee, and
-		// the log write below still records the spend.
-		_ = err
+	if err := c.reseed(ctx, time.Now().UTC().Format("2006-01")); err != nil {
+		return fmt.Errorf("ai: usage guard unavailable: %w", err)
 	}
 
 	spent := float64(c.costMicro.Load()) / 1_000_000
 	if spent >= c.costLimitUSD {
-		return fmt.Errorf("%w ($%.4f / $%.2f)", ErrCostLimit, spent, c.costLimitUSD)
+		return fmt.Errorf(
+			"%w ($%.4f / $%.2f estimated)",
+			ErrCostLimit,
+			spent,
+			c.costLimitUSD,
+		)
 	}
 	return nil
 }
 
-// reseed loads month-to-date totals from ai_logs the first time this
-// period is seen. That makes the breaker survive restarts (Railway
-// restarts on every deploy) and reset itself at the month boundary
-// without a scheduled job.
 func (c *Client) reseed(ctx context.Context, period string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -562,7 +694,7 @@ func (c *Client) reseed(ctx context.Context, period string) error {
         WHERE created_at >= date_trunc('month', NOW())
     `).Scan(&costUSD, &count)
 	if err != nil {
-		return fmt.Errorf("ai: load month-to-date spend: %w", err)
+		return fmt.Errorf("ai: load month-to-date estimated usage value: %w", err)
 	}
 
 	c.costMicro.Store(int64(costUSD * 1_000_000))
@@ -571,8 +703,6 @@ func (c *Client) reseed(ctx context.Context, period string) error {
 	return nil
 }
 
-// log records every call — successes and failures — for cost tracking,
-// evaluation and debugging.
 func (c *Client) log(req Request, model string, u usage, cost float64, latency time.Duration, callErr error) {
 	if c.db == nil {
 		return
@@ -587,8 +717,6 @@ func (c *Client) log(req Request, model string, u usage, cost float64, latency t
 		errMsg = &msg
 	}
 
-	// Detached context: the log must land even when the caller's
-	// context was cancelled (which is exactly when failures happen).
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 

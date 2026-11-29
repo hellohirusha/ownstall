@@ -11,7 +11,6 @@ import (
 
 const testSecret = "test-secret-not-used-anywhere-real"
 
-// okHandler records what the middleware put in the context and reports 200.
 func okHandler(seen *map[string]string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		*seen = map[string]string{
@@ -40,8 +39,7 @@ func TestAuthRequired_RejectsUnauthenticated(t *testing.T) {
 		{"lowercase bearer", "bearer sometoken"},
 		{"bearer with garbage token", "Bearer not-a-jwt"},
 		{"empty bearer token", "Bearer "},
-		// A refresh token is a valid signed JWT. Accepting it as an
-		// access token would extend a 15-minute credential to 7 days.
+
 		{"refresh token used as access", "Bearer " + refresh},
 	}
 
@@ -114,7 +112,7 @@ func TestAuthOptional(t *testing.T) {
 		header       string
 		wantTenantID string
 	}{
-		// Anonymous storefront traffic must still reach the resolver.
+
 		{"no header passes through anonymously", "", ""},
 		{"invalid token passes through anonymously", "Bearer garbage", ""},
 		{"refresh token does not authenticate", "Bearer " + refresh, ""},

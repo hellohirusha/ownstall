@@ -67,7 +67,7 @@ export function CreatorProfilePage() {
   });
   const [bookingSuccess, setBookingSuccess] = useState(false);
 
-  const { data, loading } = useQuery<{ creatorProfile: any }>(GET_PUBLIC_PROFILE, {
+  const { data, loading } = useQuery<{ creatorProfile: any; }>(GET_PUBLIC_PROFILE, {
     variables: { tenantId },
     skip: !tenantId,
   });
@@ -113,7 +113,7 @@ export function CreatorProfilePage() {
   return (
     <div className="min-h-screen bg-gray-50">
       <div className="max-w-4xl mx-auto px-4 py-10">
-        {/* Profile header */}
+
         <div className="bg-white rounded-2xl p-8 mb-6 shadow-sm">
           <div className="flex items-start gap-6">
             <div
@@ -174,7 +174,7 @@ export function CreatorProfilePage() {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {/* Services */}
+
           <div className="md:col-span-2 space-y-4">
             <h2 className="text-lg font-bold text-gray-900">Services</h2>
             {profile.services?.map((svc: any) => (
@@ -185,10 +185,9 @@ export function CreatorProfilePage() {
                   setShowBookingForm(true);
                 }}
                 className={`bg-white rounded-xl p-5 border-2 cursor-pointer transition-all
-                  ${
-                    selectedService?.id === svc.id
-                      ? "border-brand-600 shadow-sm"
-                      : "border-gray-100 hover:border-gray-200"
+                  ${selectedService?.id === svc.id
+                    ? "border-brand-600 shadow-sm"
+                    : "border-gray-100 hover:border-gray-200"
                   }`}
               >
                 <div className="flex justify-between items-start">
@@ -215,7 +214,7 @@ export function CreatorProfilePage() {
               </div>
             ))}
 
-            {/* Portfolio */}
+
             {profile.portfolioItems?.length > 0 && (
               <>
                 <h2 className="text-lg font-bold text-gray-900 mt-8">Portfolio</h2>
@@ -233,7 +232,7 @@ export function CreatorProfilePage() {
             )}
           </div>
 
-          {/* Booking form */}
+
           <div className="space-y-4">
             {showBookingForm && selectedService && !bookingSuccess ? (
               <div className="bg-white rounded-xl border border-gray-100 p-5 sticky top-4">
@@ -297,7 +296,7 @@ export function CreatorProfilePage() {
               </div>
             )}
 
-            {/* Reviews */}
+
             {profile.reviews?.length > 0 && (
               <div className="bg-white rounded-xl border border-gray-100 p-5">
                 <h3 className="font-semibold text-gray-900 mb-3">Reviews</h3>

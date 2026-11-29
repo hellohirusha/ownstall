@@ -1,7 +1,7 @@
 # ADR-004: Groq as the AI provider, behind a metered client
 
-**Status**: Accepted
-**Date**: 2026-08-05
+**Status**: Amended 2026-10-03. The migration amendment at the end supersedes the original provider selection, models and automation behavior.
+**Original date**: 2026-08-05
 
 ## Context
 
@@ -87,3 +87,27 @@ Nothing above is specific to Groq except the default model name and the
 pricing table. Moving to OpenAI in production is an environment variable;
 moving to a provider with a different wire format would mean reimplementing
 `post`, and nothing else.
+
+
+## Migration amendment - 2026-10-03
+
+This amendment supersedes the original OpenAI fallback, model names, estimated
+pricing discussion and automation behavior above. Groq is the only provider.
+Use `openai/gpt-oss-120b` for text and Preview model `qwen/qwen3.8-27b` for
+vision. Keep the Groq organization on its Free plan; application code cannot
+enforce a provider account plan. `OPENAI_API_KEY` is ignored.
+
+Redis coordinates conservative per-model reservations across every API replica
+and evaluation runner sharing `AI_QUOTA_SCOPE`: 24 requests/minute, 900/day,
+7,200 estimated tokens/minute and 180,000/day. The provider console remains
+authoritative. Reservations reconcile provider-reported usage and propagate
+retry cooldowns. Missing Redis disables AI. The monthly USD value is estimated
+list-price token usage, not billing or a strict distributed cap; zero blocks
+requests and invalid, negative or non-finite settings disable AI.
+
+Structured copy scores, support drafts and image verdicts use strict schemas
+and local validation. Truncated, refused, incomplete or invalid responses fail.
+Copy publication and support auto-sending are disabled; generated copy and
+replies require human review. Recommendations remain local and do not call a
+model. No schema migration or GraphQL regeneration is needed. See README and
+`docs/runbooks/INCIDENTS.md` for environment, tests and deployment steps. See [Groq billing FAQs](https://console.groq.com/docs/billing-faqs) for the provider billing boundary.

@@ -35,7 +35,7 @@ export function StorefrontPage() {
   const { totalItems } = useCart();
   const [query, setQuery] = useState("");
 
-  const { data, loading: productsLoading } = useQuery<{ products: any[] }>(
+  const { data, loading: productsLoading } = useQuery<{ products: any[]; }>(
     GET_STORE_PRODUCTS,
     {
       variables: { tenantId: tenant?.id },
@@ -45,9 +45,9 @@ export function StorefrontPage() {
 
   const products = useMemo(() => data?.products ?? [], [data]);
 
-  // Searching a single stall is a client-side filter: the catalogue is
-  // already loaded, so round-tripping for it would only add latency.
-  // Cross-stall search is a different feature and lives on /stores.
+
+
+
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return products;
@@ -103,7 +103,7 @@ export function StorefrontPage() {
 
   return (
     <div className="min-h-screen bg-white flex flex-col">
-      {/* Storefront header */}
+
       <header className="sticky top-0 z-10 bg-white/95 backdrop-blur border-b border-ink-200">
         <div className="max-w-6xl mx-auto px-4 py-3">
           <div className="flex items-center justify-between gap-4">
@@ -133,7 +133,7 @@ export function StorefrontPage() {
             </div>
           </div>
 
-          {/* Search this stall */}
+
           <div className="relative mt-3">
             <Search
               size={16}
@@ -163,7 +163,7 @@ export function StorefrontPage() {
       </header>
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 py-8">
-        {/* Hero — hidden while searching, the results are the subject then */}
+
         {!query && (
           <div className="mb-10 text-center">
             <h2 className="text-4xl font-bold text-ink-900 mb-3">
@@ -175,7 +175,7 @@ export function StorefrontPage() {
           </div>
         )}
 
-        {/* Product grid — skeleton while loading */}
+
         {loading ? (
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
             {[...Array(8)].map((_, i) => (
@@ -222,10 +222,10 @@ export function StorefrontPage() {
                   product.comparePrice > product.basePrice;
                 const discountPercent = hasDiscount
                   ? Math.round(
-                      ((product.comparePrice - product.basePrice) /
-                        product.comparePrice) *
-                        100,
-                    )
+                    ((product.comparePrice - product.basePrice) /
+                      product.comparePrice) *
+                    100,
+                  )
                   : 0;
 
                 return (
@@ -234,7 +234,7 @@ export function StorefrontPage() {
                     to={`/store/${subdomain}/products/${product.slug}`}
                     className="group"
                   >
-                    {/* Image */}
+
                     <div className="aspect-square bg-ink-50 rounded-xl overflow-hidden relative mb-3">
                       {primaryImage ? (
                         <img
@@ -248,7 +248,7 @@ export function StorefrontPage() {
                         <div className="w-full h-full bg-gradient-to-br from-ink-100 to-ink-200" />
                       )}
 
-                      {/* Discount badge */}
+
                       {hasDiscount && (
                         <div
                           className="absolute top-2 left-2 bg-accent-500 text-white
@@ -258,7 +258,7 @@ export function StorefrontPage() {
                         </div>
                       )}
 
-                      {/* Out of stock overlay */}
+
                       {!inStock && (
                         <div className="absolute inset-0 bg-ink-900/40 flex items-center justify-center rounded-xl">
                           <span className="bg-white text-ink-900 text-xs font-medium px-3 py-1 rounded-full">
@@ -268,7 +268,7 @@ export function StorefrontPage() {
                       )}
                     </div>
 
-                    {/* Info */}
+
                     <div>
                       <h3
                         className="text-sm font-medium text-ink-900 group-hover:text-brand-700
@@ -294,8 +294,8 @@ export function StorefrontPage() {
           </>
         )}
 
-        {/* Powered-by — the storefront is the tenant's brand, so Ownstall
-            stays a quiet footnote rather than a second header. */}
+
+
         <div className="mt-16 pt-8 border-t border-ink-100 text-center">
           <Link
             to="/"

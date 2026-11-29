@@ -4,15 +4,14 @@ import { Logo } from "./Logo";
 import { useCart } from "../lib/cart";
 import { getSessionUser, isSignedIn } from "../lib/session";
 
-const navLinkClass = ({ isActive }: { isActive: boolean }) =>
-  `px-3 py-2 text-sm font-medium rounded-lg transition-colors ${
-    isActive
-      ? "text-brand-700 bg-brand-50"
-      : "text-ink-600 hover:text-ink-900 hover:bg-ink-50"
+const navLinkClass = ({ isActive }: { isActive: boolean; }) =>
+  `px-3 py-2 text-sm font-medium rounded-lg transition-colors ${isActive
+    ? "text-brand-700 bg-brand-50"
+    : "text-ink-600 hover:text-ink-900 hover:bg-ink-50"
   }`;
 
 interface SiteHeaderProps {
-  /** Storefronts hide the cart in their own header, so it can be suppressed. */
+
   showCart?: boolean;
 }
 

@@ -52,7 +52,7 @@ const SIMULATE_PRODUCTION = gql`
   }
 `;
 
-const STAGE_CONFIG: Record<string, { label: string; color: string; next: string }> = {
+const STAGE_CONFIG: Record<string, { label: string; color: string; next: string; }> = {
   queued: { label: "Queued", color: "bg-gray-100 text-gray-600", next: "art_review" },
   art_review: { label: "Art Review", color: "bg-yellow-100 text-yellow-700", next: "printing" },
   printing: { label: "Printing", color: "bg-blue-100 text-blue-700", next: "cutting" },
@@ -70,7 +70,7 @@ export function ManufacturingPage() {
     productionQueue: any[];
     productionStats: any;
   }>(GET_PRODUCTION, {
-    pollInterval: 5000, // Poll every 5 seconds for live production updates
+    pollInterval: 5000,
   });
 
   const [advanceStatus] = useMutation(ADVANCE_STATUS, {
@@ -82,7 +82,7 @@ export function ManufacturingPage() {
   });
 
   const [simulate, { loading: simulating }] = useMutation<{
-    simulateProduction: { success: boolean; message: string };
+    simulateProduction: { success: boolean; message: string; };
   }>(SIMULATE_PRODUCTION, {
     onCompleted: (d) => {
       toast.success(d.simulateProduction.message);
@@ -94,7 +94,7 @@ export function ManufacturingPage() {
   const queue = data?.productionQueue ?? [];
   const stats = data?.productionStats;
 
-  // Group by status for kanban view
+
   const grouped = queue.reduce((acc: Record<string, any[]>, item: any) => {
     if (!acc[item.status]) acc[item.status] = [];
     acc[item.status].push(item);
@@ -107,7 +107,7 @@ export function ManufacturingPage() {
     <div className="min-h-screen bg-gray-50">
       <AdminNav />
       <div className="p-6 max-w-6xl mx-auto">
-        {/* Header */}
+
         <div className="flex items-center justify-between mb-6">
           <div>
             <h1 className="text-2xl font-bold text-gray-900">Manufacturing</h1>
@@ -125,7 +125,7 @@ export function ManufacturingPage() {
           </button>
         </div>
 
-        {/* Stats */}
+
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-6">
           {[
             { label: "In production", value: stats?.totalInProduction ?? 0, icon: Package },
@@ -142,7 +142,7 @@ export function ManufacturingPage() {
           ))}
         </div>
 
-        {/* Pipeline kanban board */}
+
         {loading && queue.length === 0 ? (
           <div className="flex gap-3">
             {[...Array(4)].map((_, i) => (
@@ -158,7 +158,7 @@ export function ManufacturingPage() {
 
                 return (
                   <div key={stage} className="w-60 flex-shrink-0">
-                    {/* Column header */}
+
                     <div
                       className={`px-3 py-2 rounded-t-xl flex items-center justify-between
                                  ${config.color}`}
@@ -169,7 +169,7 @@ export function ManufacturingPage() {
                       </span>
                     </div>
 
-                    {/* Cards */}
+
                     <div className="bg-gray-50 rounded-b-xl p-2 space-y-2 min-h-24">
                       {items.map((item: any) => (
                         <div
@@ -194,7 +194,7 @@ export function ManufacturingPage() {
                               : ""}
                           </p>
 
-                          {/* Advance button */}
+
                           {config.next && (
                             <button
                               onClick={() =>

@@ -1,16 +1,16 @@
-// Ownstall palette
-//
-// A stall is a market pitch: the teal is the canopy, the amber is the awning
-// stripe. Teal carries every primary action, amber is reserved for highlights
-// and "open for business" moments so it never competes with the primary.
-//
-// `gray` is deliberately overridden rather than extended: the app already
-// styles almost everything with gray-*, so redefining the scale re-themes the
-// existing pages to one cool neutral instead of leaving them on Tailwind's
-// default warm gray next to a cool brand colour.
-//
-// Keep this file and mobile/src/theme.ts in step — they are the same palette
-// for two runtimes.
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 const brand = {
   50: "#f0fdfa",

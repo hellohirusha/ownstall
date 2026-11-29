@@ -42,15 +42,15 @@ export function NewProductPage() {
   });
 
   const [addProductImage] = useMutation<{
-    addProductImage: { id: string; url: string; position: number };
+    addProductImage: { id: string; url: string; position: number; };
   }>(ADD_PRODUCT_IMAGE);
 
   const [createProduct, { loading }] = useMutation<{
-    createProduct: { id: string; name: string; slug: string };
+    createProduct: { id: string; name: string; slug: string; };
   }>(CREATE_PRODUCT, {
     refetchQueries: ["GetProducts"],
     onCompleted: async (data) => {
-      // Persist uploaded images in order so the first stays primary
+
       for (const url of uploadedImages) {
         try {
           await addProductImage({
@@ -138,7 +138,7 @@ export function NewProductPage() {
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-6">
-        {/* Basic Info */}
+
         <div className="bg-white rounded-xl border border-gray-100 p-5 space-y-4">
           <h2 className="font-semibold text-gray-900">Basic information</h2>
           <Input
@@ -165,7 +165,7 @@ export function NewProductPage() {
           </div>
         </div>
 
-        {/* Pricing */}
+
         <div className="bg-white rounded-xl border border-gray-100 p-5 space-y-4">
           <h2 className="font-semibold text-gray-900">Pricing</h2>
           <div className="grid grid-cols-2 gap-4">
@@ -198,14 +198,14 @@ export function NewProductPage() {
               {Math.round(
                 ((parseFloat(form.comparePrice) - parseFloat(form.basePrice)) /
                   parseFloat(form.comparePrice)) *
-                  100,
+                100,
               )}
               % off — discount badge will show on storefront
             </p>
           )}
         </div>
 
-        {/* Images */}
+
         <div className="bg-white rounded-xl border border-gray-100 p-5">
           <h2 className="font-semibold text-gray-900 mb-4">Images</h2>
           <div className="grid grid-cols-3 gap-3">
@@ -232,7 +232,7 @@ export function NewProductPage() {
               </div>
             ))}
 
-            {/* Upload button */}
+
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
@@ -263,7 +263,7 @@ export function NewProductPage() {
           </p>
         </div>
 
-        {/* Tags */}
+
         <div className="bg-white rounded-xl border border-gray-100 p-5">
           <h2 className="font-semibold text-gray-900 mb-3">Tags</h2>
           <Input
@@ -290,7 +290,7 @@ export function NewProductPage() {
           </div>
         </div>
 
-        {/* Submit */}
+
         <div className="flex gap-3">
           <button
             type="button"

@@ -58,7 +58,7 @@ const SCHEDULE_CAMPAIGN = gql`
 
 const STATUS_CONFIG: Record<
   string,
-  { label: string; color: string; icon: any }
+  { label: string; color: string; icon: any; }
 > = {
   draft: { label: "Draft", color: "bg-gray-100 text-gray-600", icon: FileText },
   scheduled: {
@@ -85,15 +85,15 @@ export function NotifyPage() {
     emailTemplates: any[];
     emailCampaigns: any[];
   }>(GET_NOTIFY_DATA, {
-    pollInterval: 15000, // refresh so campaign stats populate as the worker sends
+    pollInterval: 15000,
   });
 
   const [createCampaign, { loading: creating }] = useMutation<{
-    createCampaign: { id: string; status: string };
+    createCampaign: { id: string; status: string; };
   }>(CREATE_CAMPAIGN, { refetchQueries: ["GetNotifyData"] });
 
   const [scheduleCampaign, { loading: scheduling }] = useMutation<{
-    scheduleCampaign: { id: string; status: string };
+    scheduleCampaign: { id: string; status: string; };
   }>(SCHEDULE_CAMPAIGN, { refetchQueries: ["GetNotifyData"] });
 
   const [form, setForm] = useState({ name: "", subject: "", templateId: "" });
@@ -137,7 +137,7 @@ export function NotifyPage() {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* New campaign form */}
+
           <div className="bg-white rounded-2xl border border-gray-100 p-5 h-fit">
             <h2 className="font-semibold text-gray-900 mb-4">New campaign</h2>
             <form onSubmit={handleCreate} className="flex flex-col gap-3">
@@ -198,7 +198,7 @@ export function NotifyPage() {
               </button>
             </form>
 
-            {/* Templates list */}
+
             <div className="mt-6 pt-5 border-t border-gray-100">
               <h3 className="text-sm font-semibold text-gray-900 mb-3">
                 Templates ({templates.length})
@@ -219,7 +219,7 @@ export function NotifyPage() {
             </div>
           </div>
 
-          {/* Campaign list */}
+
           <div className="lg:col-span-2">
             {loading ? (
               <div className="space-y-3">
@@ -281,7 +281,7 @@ export function NotifyPage() {
                         </div>
                       </div>
 
-                      {/* Stats */}
+
                       <div className="grid grid-cols-5 gap-2 text-center">
                         {[
                           { label: "Recipients", value: c.recipientCount },

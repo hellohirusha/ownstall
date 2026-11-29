@@ -9,7 +9,7 @@ import "./index.css";
 import App from "./App";
 import reportWebVitals from "./reportWebVitals";
 
-// Before render, so an error thrown during the first paint is caught
+
 initSentry();
 
 const root = ReactDOM.createRoot(document.getElementById("root")!);

@@ -1,19 +1,5 @@
 //go:build ignore
 
-// AI evaluation harness.
-//
-//	cd backend && go run scripts/ai_eval.go
-//
-// Runs the copy generator over a fixed test set and reports pass rate,
-// quality, latency and cost. Writes ai_eval_report.json.
-//
-// On human ratings: this harness does NOT invent them. Every case
-// ships with HumanRating 0, meaning unrated. Read the generated copy
-// in the report, set HumanRating (1-5) on the cases in testDataset
-// below, and re-run to compare the model's self-scoring against human
-// judgement. Until then the report says "unrated" rather than quoting
-// a number nobody produced — a model marking its own homework is
-// exactly what an evaluation is supposed to catch.
 package main
 
 import (
@@ -31,9 +17,9 @@ import (
 	"github.com/hellohirusha/ownstall/internal/services"
 	"github.com/hellohirusha/ownstall/pkg/ai"
 	"github.com/hellohirusha/ownstall/pkg/database"
+	"github.com/hellohirusha/ownstall/pkg/queue"
 )
 
-// TestCase is one product the generator must write copy for.
 type TestCase struct {
 	Name        string   `json:"name"`
 	Description string   `json:"description"`
@@ -41,22 +27,17 @@ type TestCase struct {
 	Price       float64  `json:"price"`
 	Category    string   `json:"category"`
 
-	// Facts that must NOT appear unless supported by the input. Each
-	// is a term the copy has no basis to claim.
 	ForbiddenClaims []string `json:"forbidden_claims"`
 
-	// HumanRating is 1-5, or 0 for unrated.
 	HumanRating float64 `json:"human_rating"`
 }
 
-// testDataset is deliberately small and hand-written. Extend it as
-// real products reveal real failure modes.
 var testDataset = []TestCase{
 	{
 		Name: "Custom Die-Cut Vinyl Sticker", Price: 3.50, Category: "stickers",
 		Description: "3x3 inch waterproof die-cut vinyl sticker, custom shape",
 		Tags:        []string{"stickers", "vinyl", "waterproof"},
-		// Nothing in the input supports a dishwasher or UV claim
+
 		ForbiddenClaims: []string{"dishwasher", "uv-resistant", "uv resistant"},
 	},
 	{
@@ -127,7 +108,6 @@ var testDataset = []TestCase{
 	},
 }
 
-// EvalResult is the outcome for one test case.
 type EvalResult struct {
 	TestCase        TestCase `json:"test_case"`
 	BestTone        string   `json:"best_tone"`
@@ -137,14 +117,11 @@ type EvalResult struct {
 	VariantCount    int      `json:"variant_count"`
 	LatencyMs       int64    `json:"latency_ms"`
 	PassedThreshold bool     `json:"passed_threshold"`
-	// FlaggedTerms lists forbidden terms found in the copy. Matching
-	// is literal, so "without the glossy look" flags "glossy" — these
-	// are review candidates, not confirmed errors.
+
 	FlaggedTerms []string `json:"flagged_terms"`
 	Error        string   `json:"error,omitempty"`
 }
 
-// EvalReport is the full run.
 type EvalReport struct {
 	Timestamp       time.Time `json:"timestamp"`
 	Model           string    `json:"model"`
@@ -154,11 +131,7 @@ type EvalReport struct {
 	PassRate        float64   `json:"pass_rate"`
 	AvgQualityScore float64   `json:"avg_quality_score"`
 	AvgLatencyMs    float64   `json:"avg_latency_ms"`
-	// FlaggedRate is the share of cases whose copy contained a
-	// forbidden term. It is an upper bound on invention, not a
-	// hallucination rate: the check is literal substring matching and
-	// cannot see negation, so every flag needs a human look before it
-	// counts as an error.
+
 	FlaggedRate    float64      `json:"flagged_rate"`
 	AvgHumanRating *float64     `json:"avg_human_rating"`
 	CostUSD        float64      `json:"cost_usd"`
@@ -181,12 +154,20 @@ func main() {
 	}
 	defer db.Close()
 
-	aiClient := ai.NewClient(db)
+	queueClient, err := queue.NewClient()
+	if err != nil {
+		log.Fatalf("Redis quota coordination required: %v", err)
+	}
+	defer func() { _ = queueClient.Redis().Close() }()
+	aiClient := ai.NewClient(db, ai.NewRedisLimiter(queueClient.Redis(), os.Getenv("AI_QUOTA_SCOPE")))
+	if err := aiClient.ConfigurationError(); err != nil {
+		log.Fatal(err)
+	}
 	if !aiClient.Enabled() {
-		log.Fatal("No AI provider configured (set GROQ_API_KEY or OPENAI_API_KEY)")
+		log.Fatal("AI requires GROQ_API_KEY and Redis quota coordination")
 	}
 
-	copySvc := &services.CopyGeneratorService{DB: db, AI: aiClient}
+	copySvc := &services.CopyGeneratorService{DB: db, AI: aiClient, AutoPublishEnabled: false}
 
 	cases := testDataset
 	if *limit > 0 && *limit < len(cases) {
@@ -213,9 +194,11 @@ func main() {
 		fmt.Printf("[%2d/%d] %s\n", i+1, len(cases), tc.Name)
 
 		start := time.Now()
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 		copies, err := copySvc.GenerateCopyForText(
-			context.Background(), tc.Name, tc.Description, tc.Tags, tc.Price,
+			ctx, tc.Name, tc.Description, tc.Tags, tc.Price,
 		)
+		cancel()
 		latency := time.Since(start).Milliseconds()
 
 		if err != nil {
@@ -238,7 +221,8 @@ func main() {
 		if len(flagged) > 0 {
 			flaggedCases++
 		}
-		if best.WillAutoPublish {
+		passedThreshold := best.QualityScore >= 0.85
+		if passedThreshold {
 			passCount++
 		}
 		if tc.HumanRating > 0 {
@@ -258,7 +242,7 @@ func main() {
 			WordCount:       best.WordCount,
 			VariantCount:    len(copies),
 			LatencyMs:       latency,
-			PassedThreshold: best.WillAutoPublish,
+			PassedThreshold: passedThreshold,
 			FlaggedTerms:    flagged,
 		})
 
@@ -293,7 +277,7 @@ func main() {
 	fmt.Println("======================")
 	fmt.Printf("Completed:            %d/%d (%d failed)\n",
 		report.Completed, report.TotalTestCases, report.Failed)
-	fmt.Printf("Auto-publish rate:    %.1f%%\n", report.PassRate*100)
+	fmt.Printf("Quality threshold:    %.1f%%\n", report.PassRate*100)
 	fmt.Printf("Avg quality score:    %.3f\n", report.AvgQualityScore)
 	fmt.Printf("Flagged for review:   %.1f%% (literal match, verify each)\n", report.FlaggedRate*100)
 	if report.AvgHumanRating != nil {
@@ -302,8 +286,8 @@ func main() {
 		fmt.Printf("Avg human rating:     unrated (fill in human_rating and re-run)\n")
 	}
 	fmt.Printf("Avg latency:          %.0fms\n", report.AvgLatencyMs)
-	fmt.Printf("Cost for this run:    $%.6f\n", report.CostUSD)
-	fmt.Printf("Cost per case:        $%.6f\n", report.CostPerCase)
+	fmt.Printf("Estimated usage value: $%.6f (not provider billing)\n", report.CostUSD)
+	fmt.Printf("Estimated per case:    $%.6f\n", report.CostPerCase)
 
 	encoded, err := json.MarshalIndent(report, "", "  ")
 	if err != nil {
@@ -315,11 +299,6 @@ func main() {
 	fmt.Printf("\nReport written to %s\n", *out)
 }
 
-// findFlaggedTerms reports which forbidden terms appear in the copy.
-// Crude substring matching on purpose: it is a tripwire for obvious
-// invention, not a semantic fact-checker. It cannot tell "dishwasher
-// safe" from "not dishwasher safe", so a flag means "read this one",
-// not "this is wrong".
 func findFlaggedTerms(copy string, forbidden []string) []string {
 	lower := strings.ToLower(copy)
 	var found []string

@@ -1,7 +1,7 @@
-// The version string recorded against a seller's acceptance at signup. Bump it
-// whenever the seller terms change materially — existing acceptances then no
-// longer match the current version, which is what lets us ask sellers to
-// re-accept rather than silently binding them to terms they never saw.
+
+
+
+
 export const TERMS_VERSION = "2026-08-06";
 
 export const TERMS_EFFECTIVE = "6 August 2026";

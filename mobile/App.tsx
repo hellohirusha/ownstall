@@ -105,15 +105,12 @@ export default function App() {
     });
   }, []);
 
-  // Register this device for push once we have a session. Failures are
-  // logged inside initNotifications — push is never required to use the app.
   useEffect(() => {
     if (authenticated) {
       void initNotifications();
     }
   }, [authenticated]);
 
-  // Clear the cache on sign-out so the next user never sees stale data
   const handleAuthChange = useCallback((value: boolean) => {
     setAuthenticated(value);
     if (!value) {

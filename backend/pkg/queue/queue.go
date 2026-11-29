@@ -10,7 +10,6 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-// Queue names — used as Redis list keys
 const (
 	QueueEmail         = "queue:email"
 	QueueEmailCampaign = "queue:email:campaign"
@@ -18,7 +17,6 @@ const (
 	QueueAI            = "queue:ai"
 )
 
-// Job represents a unit of work in the queue
 type Job struct {
 	ID         string          `json:"id"`
 	Queue      string          `json:"queue"`
@@ -29,7 +27,6 @@ type Job struct {
 	RunAt      time.Time       `json:"run_at"`
 }
 
-// EmailJobPayload is the data passed with every email job
 type EmailJobPayload struct {
 	TenantID   string            `json:"tenant_id"`
 	TemplateID string            `json:"template_id"`
@@ -41,7 +38,6 @@ type EmailJobPayload struct {
 	LogID      string            `json:"log_id,omitempty"`
 }
 
-// Client wraps the Redis client with queue operations
 type Client struct {
 	redis *redis.Client
 }
@@ -59,7 +55,6 @@ func NewClient() (*Client, error) {
 
 	client := redis.NewClient(opts)
 
-	// Test connection
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
@@ -70,8 +65,6 @@ func NewClient() (*Client, error) {
 	return &Client{redis: client}, nil
 }
 
-// Publish adds a job to the named queue
-// Uses Redis LPUSH — list-based FIFO queue
 func (c *Client) Publish(ctx context.Context, queueName string, payload interface{}, opts ...PublishOption) error {
 	options := &publishOptions{
 		maxRetries: 3,
@@ -101,7 +94,6 @@ func (c *Client) Publish(ctx context.Context, queueName string, payload interfac
 		return fmt.Errorf("failed to marshal job: %w", err)
 	}
 
-	// If scheduled for future, use a sorted set (score = unix timestamp)
 	if options.runAt.After(time.Now().Add(1 * time.Second)) {
 		return c.redis.ZAdd(ctx, queueName+":scheduled", redis.Z{
 			Score:  float64(options.runAt.Unix()),
@@ -109,12 +101,9 @@ func (c *Client) Publish(ctx context.Context, queueName string, payload interfac
 		}).Err()
 	}
 
-	// Otherwise push to immediate queue
 	return c.redis.LPush(ctx, queueName, string(jobBytes)).Err()
 }
 
-// Subscribe blocks and processes jobs from a queue
-// processFunc is called for each job — returns error to retry, nil to ack
 func (c *Client) Subscribe(ctx context.Context, queueName string, processFunc func(ctx context.Context, job *Job) error) {
 	fmt.Printf("Worker listening on queue: %s\n", queueName)
 
@@ -123,10 +112,10 @@ func (c *Client) Subscribe(ctx context.Context, queueName string, processFunc fu
 		case <-ctx.Done():
 			return
 		default:
-			// BRPOP blocks for up to 5 seconds waiting for a job
+
 			result, err := c.redis.BRPop(ctx, 5*time.Second, queueName).Result()
 			if err == redis.Nil {
-				// No jobs available — check scheduled queue and continue
+
 				c.promoteScheduledJobs(ctx, queueName)
 				continue
 			}
@@ -136,7 +125,6 @@ func (c *Client) Subscribe(ctx context.Context, queueName string, processFunc fu
 				continue
 			}
 
-			// result[0] = queue name, result[1] = job data
 			var job Job
 			if err := json.Unmarshal([]byte(result[1]), &job); err != nil {
 				fmt.Printf("Failed to unmarshal job: %v\n", err)
@@ -149,12 +137,10 @@ func (c *Client) Subscribe(ctx context.Context, queueName string, processFunc fu
 				fmt.Printf("Job %s failed (attempt %d/%d): %v\n",
 					job.ID, job.Attempts, job.MaxRetries, err)
 
-				// Retry with exponential backoff if under max retries
 				if job.Attempts < job.MaxRetries {
 					backoff := time.Duration(job.Attempts*job.Attempts) * 30 * time.Second
 					job.RunAt = time.Now().Add(backoff)
 
-					// Re-enqueue the same job (preserving Attempts) via the scheduled set
 					jobBytes, err := json.Marshal(job)
 					if err != nil {
 						fmt.Printf("Failed to marshal retry for job %s: %v\n", job.ID, err)
@@ -167,7 +153,7 @@ func (c *Client) Subscribe(ctx context.Context, queueName string, processFunc fu
 						fmt.Printf("Failed to re-enqueue job %s for retry: %v\n", job.ID, err)
 					}
 				} else {
-					// Move to dead letter queue after max retries
+
 					jobBytes, err := json.Marshal(job)
 					if err != nil {
 						fmt.Printf("Failed to marshal dead job %s: %v\n", job.ID, err)
@@ -184,11 +170,9 @@ func (c *Client) Subscribe(ctx context.Context, queueName string, processFunc fu
 	}
 }
 
-// promoteScheduledJobs moves jobs whose run_at has passed to the main queue
 func (c *Client) promoteScheduledJobs(ctx context.Context, queueName string) {
 	now := float64(time.Now().Unix())
 
-	// Get all jobs scheduled for <= now
 	jobs, err := c.redis.ZRangeArgs(ctx, redis.ZRangeArgs{
 		Key:     queueName + ":scheduled",
 		Start:   "-inf",
@@ -200,7 +184,7 @@ func (c *Client) promoteScheduledJobs(ctx context.Context, queueName string) {
 	}
 
 	for _, jobData := range jobs {
-		// Move from scheduled set to immediate queue
+
 		pipe := c.redis.TxPipeline()
 		pipe.ZRem(ctx, queueName+":scheduled", jobData)
 		pipe.LPush(ctx, queueName, jobData)
@@ -210,9 +194,6 @@ func (c *Client) promoteScheduledJobs(ctx context.Context, queueName string) {
 	}
 }
 
-// Redis exposes the underlying client so other components (the rate
-// limiter) can reuse this connection pool instead of opening a second
-// one against the same server.
 func (c *Client) Redis() *redis.Client {
 	if c == nil {
 		return nil
@@ -220,7 +201,6 @@ func (c *Client) Redis() *redis.Client {
 	return c.redis
 }
 
-// Queue stats for monitoring dashboard
 func (c *Client) Stats(ctx context.Context, queueName string) map[string]int64 {
 	pending, _ := c.redis.LLen(ctx, queueName).Result()
 	scheduled, _ := c.redis.ZCard(ctx, queueName+":scheduled").Result()
@@ -233,7 +213,6 @@ func (c *Client) Stats(ctx context.Context, queueName string) map[string]int64 {
 	}
 }
 
-// PublishOption functional options for Publish
 type PublishOption func(*publishOptions)
 
 type publishOptions struct {

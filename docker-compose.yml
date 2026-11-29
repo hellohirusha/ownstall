@@ -35,7 +35,6 @@ services:
       timeout: 5s
       retries: 5
 
-  # Optional: Redis GUI (comment out if you don't want it)
   redis-commander:
     image: rediscommander/redis-commander:latest
     container_name: ownstall_redis_gui

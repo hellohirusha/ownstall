@@ -20,7 +20,7 @@ export function Signup() {
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
     setForm((prev) => ({ ...prev, [name]: value }));
-    // Auto-generate subdomain from store name
+
     if (name === "store_name") {
       setForm((prev) => ({
         ...prev,
@@ -59,8 +59,8 @@ export function Signup() {
 
       saveSession("tenant", data);
 
-      // Record the acceptance against the stall. The checkbox is the consent;
-      // this is the durable evidence of which version was agreed to.
+
+
       try {
         await fetch(`${process.env.REACT_APP_GRAPHQL_URL}`, {
           method: "POST",
@@ -76,8 +76,8 @@ export function Signup() {
           }),
         });
       } catch {
-        // The stall exists either way; a failed audit write must not strand
-        // the seller on a form that already succeeded.
+
+
       }
 
       navigate("/admin/products");
@@ -117,18 +117,22 @@ export function Signup() {
 
             <div>
               <Input
-                label="Store URL"
+                label="Store URL name"
                 name="subdomain"
                 placeholder="acmestickers"
                 value={form.subdomain}
                 onChange={handleChange}
                 required
               />
-              <p className="mt-1 text-xs text-gray-400">
-                Your store:{" "}
+              <p className="mt-1 text-xs text-gray-500 break-all">
+                Your store's current address:{" "}
                 <span className="font-medium">
-                  {form.subdomain || "yourstore"}.ownstall.app
+                  ownstall.hirusha.space/store?store={encodeURIComponent(form.subdomain || "yourstore")}
                 </span>
+              </p>
+              <p className="mt-1 text-xs text-gray-500">
+                When Ownstall launches in production, stores are planned to
+                receive their own subdomains automatically.
               </p>
             </div>
 
