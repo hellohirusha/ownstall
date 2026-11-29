@@ -87,9 +87,10 @@ queue_depth{state="pending"} > 20
   and sum(rate(emails_sent_total{status="sent"}[15m])) == 0
 ```
 
-**AI spend spike** — more than $1 in 24 hours. The in-process circuit
-breaker already caps the month, so this exists to catch a runaway loop
-long before the cap is reached:
+**AI estimated usage spike** - more than $1 of list-price token value in 24 hours.
+This flags unusual activity, not an invoice. The local guard is seeded monthly
+from logs and is not a strict distributed billing cap. Keep Groq on the Free
+plan for zero provider billing:
 
 ```promql
 sum(increase(ai_cost_usd_total[24h])) > 1

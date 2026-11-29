@@ -80,7 +80,7 @@ every tenant's rows are isolated by a session-scoped `app.current_tenant_id` set
 | Payments | Stripe                 | Hosted Checkout, webhooks, Connect    |
 | Images   | Cloudinary             | Upload endpoint + CDN delivery        |
 | Email    | Resend                 | Templates, campaigns, inbound + tracking |
-| AI       | Groq (Llama 3.3 70B)   | Metered client, monthly cost breaker  |
+| AI       | Groq GPT-OSS + Qwen vision | Free-plan use, shared quotas, reviewed drafts  |
 | Mobile   | Expo (React Native)    | Apollo, push notifications, offline cache |
 | Telemetry| OTel + Prometheus + Sentry | Structured logs, metrics, traces  |
 
@@ -186,9 +186,9 @@ and can no longer take orders.
 | `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`                          | ✅           | Stripe API keys (test mode: `sk_test_…`)                                     |
 | `STRIPE_WEBHOOK_SECRET`                                                | ✅           | Local: from `stripe listen`. Production: from the Dashboard webhook endpoint |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | ✅           | Product image uploads                                                        |
-| `REDIS_URL`                                                            | ✅           | Job queue (email, AI, production). Absent → rate limiting is a pass-through  |
+| `REDIS_URL`                                                            | ✅           | Job queue and shared AI quota coordination. Remote AI is disabled when Redis is unavailable  |
 | `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_FROM_NAME`                      | ✅           | Transactional email, campaigns, inbound parsing                              |
-| `GROQ_API_KEY`, `GROQ_MODEL`, `AI_MONTHLY_COST_LIMIT_USD`              | —            | AI features. Absent → they degrade to no-ops rather than failing the boot    |
+| `GROQ_API_KEY`, `GROQ_MODEL`, `GROQ_VISION_MODEL`, `AI_QUOTA_SCOPE`, `AI_MONTHLY_COST_LIMIT_USD` | - | Groq only; missing key disables remote AI. No paid fallback. |
 | `RATE_LIMIT_REQUESTS`, `RATE_LIMIT_WINDOW_SECONDS`                     | —            | Per-IP and per-tenant caps (default 300 per minute)                          |
 | `METRICS_TOKEN`                                                        | —            | Required to read `/metrics`; unset leaves the endpoint closed                |
 | `SENTRY_DSN`                                                           | —            | Error tracking (optional)                                                    |
@@ -372,3 +372,31 @@ vercel --prod
 ## License
 
 See [LICENSE](LICENSE).
+
+
+## Groq model migration
+
+Text generation uses `openai/gpt-oss-120b`; image analysis uses the Preview
+model `qwen/qwen3.8-27b`. Groq is the only provider. Keep the organization on
+the Groq Free plan for zero provider billing. This application cannot enforce
+an account plan. `OPENAI_API_KEY` is ignored.
+
+Set `GROQ_API_KEY`, `GROQ_MODEL`, `GROQ_VISION_MODEL`,
+`AI_MONTHLY_COST_LIMIT_USD`, and `AI_QUOTA_SCOPE` in the API environment.
+Every API replica and evaluation process for this Groq organization must share
+Redis and the same scope. The shared limiter reserves 24 requests/minute,
+900/day, 7,200 estimated tokens/minute and 180,000/day per model. Provider
+limits remain authoritative; these fixed-window token estimates are approximate.
+
+The monthly dollar guard and existing `cost_usd` telemetry show estimated
+list-price token value, not provider billing. Zero pauses all model calls.
+Copy and support remain drafts for manual review. Local lexical recommendations
+make no model API call. No database migration or GraphQL regeneration is needed.
+
+After setting up the Free plan and shared Redis, run backend tests and the
+isolated browser suite. Then run `go run scripts/ai_eval.go -limit 2 -out
+ai_eval_report_migration.json` from `backend`, inspect the report, and run the
+full evaluation. The evaluation script requires a test database and shared Redis.
+Keep generated reports untracked until reviewed; the checked-in report remains
+historical evidence. Deployment and account steps are listed in the AI provider
+decision and incident runbook.
