@@ -56,7 +56,7 @@ var (
 	}, []string{"stage"})
 
 	// AI metrics mirror what ai_logs already records, so a dashboard
-	// can alert on spend without querying Postgres.
+	// can alert on estimated usage without querying Postgres.
 	AIRequestsTotal = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "ai_requests_total",
 		Help: "AI API requests by feature and outcome",
@@ -70,7 +70,7 @@ var (
 
 	AICostUSDTotal = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "ai_cost_usd_total",
-		Help: "AI API cost in USD",
+		Help: "Estimated AI token usage value in USD; not provider billing",
 	}, []string{"feature"})
 
 	QueueDepth = promauto.NewGaugeVec(prometheus.GaugeOpts{

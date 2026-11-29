@@ -2,7 +2,9 @@ package ai
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -10,6 +12,186 @@ import (
 	"testing"
 	"time"
 )
+
+type testLimiter struct {
+	reservations atomic.Int32
+	used         atomic.Int64
+	err          error
+}
+type testReservation struct{ limiter *testLimiter }
+
+func (l *testLimiter) Reserve(context.Context, string, int) (Reservation, error) {
+	l.reservations.Add(1)
+	return &testReservation{l}, l.err
+}
+func (l *testLimiter) Observe(context.Context, string, int, http.Header) error { return l.err }
+func (r *testReservation) Reconcile(_ context.Context, used int) error {
+	r.limiter.used.Add(int64(used))
+	return nil
+}
+
+func configureTestEnvironment(t *testing.T) {
+	t.Helper()
+	t.Setenv("GROQ_API_KEY", "test-key")
+	t.Setenv("GROQ_MODEL", "")
+	t.Setenv("GROQ_VISION_MODEL", "")
+	t.Setenv("AI_MONTHLY_COST_LIMIT_USD", "")
+}
+
+func TestConfigurationFailsClosed(t *testing.T) {
+	configureTestEnvironment(t)
+	for _, value := range []string{"NaN", "+Inf", "-Inf", "-1", "invalid"} {
+		t.Run(value, func(t *testing.T) {
+			t.Setenv("AI_MONTHLY_COST_LIMIT_USD", value)
+			c := NewClient(nil, &testLimiter{})
+			if c.Enabled() || c.ConfigurationError() == nil {
+				t.Fatal("invalid limit enabled AI")
+			}
+		})
+	}
+	t.Setenv("AI_MONTHLY_COST_LIMIT_USD", "0")
+	c := NewClient(nil, &testLimiter{})
+	if _, err := c.Complete(context.Background(), Request{}); !errors.Is(err, ErrCostLimit) {
+		t.Fatalf("zero guard: %v", err)
+	}
+	t.Setenv("AI_MONTHLY_COST_LIMIT_USD", "12.50")
+	if c := NewClient(nil, &testLimiter{}); c.costLimitUSD != 12.50 {
+		t.Fatal("valid limit ignored")
+	}
+	t.Setenv("GROQ_MODEL", "groq/compound-mini")
+	if c := NewClient(nil, &testLimiter{}); c.Enabled() || c.ConfigurationError() == nil {
+		t.Fatal("retired model enabled")
+	}
+}
+
+func TestNoPaidFallbackAndMissingLimiter(t *testing.T) {
+	configureTestEnvironment(t)
+	t.Setenv("GROQ_API_KEY", "")
+	t.Setenv("OPENAI_API_KEY", "must-not-be-used")
+	c := NewClient(nil, &testLimiter{})
+	if c.Enabled() || c.apiKey != "" || c.baseURL != groqBaseURL {
+		t.Fatal("paid fallback enabled")
+	}
+	t.Setenv("GROQ_API_KEY", "test-key")
+	c = NewClient(nil)
+	if c.Enabled() {
+		t.Fatal("AI enabled without quota coordination")
+	}
+	if _, err := c.Complete(context.Background(), Request{}); !errors.Is(err, ErrLimiterUnavailable) {
+		t.Fatalf("missing limiter: %v", err)
+	}
+}
+
+func TestWirePayload(t *testing.T) {
+	for _, vision := range []bool{false, true} {
+		t.Run(fmt.Sprint(vision), func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var payload map[string]json.RawMessage
+				if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+					t.Error(err)
+					return
+				}
+				if string(payload["max_completion_tokens"]) != "1536" || payload["max_tokens"] != nil {
+					t.Error("wrong token limit field")
+				}
+				if string(payload["include_reasoning"]) != "false" {
+					t.Error("reasoning leaked into response")
+				}
+				wantEffort, wantModel := `"low"`, `"openai/gpt-oss-120b"`
+				if vision {
+					wantEffort, wantModel = `"none"`, `"qwen/qwen3.8-27b"`
+				}
+				if string(payload["reasoning_effort"]) != wantEffort || string(payload["model"]) != wantModel {
+					t.Error("wrong model/reasoning effort")
+				}
+				var format responseFormat
+				if err := json.Unmarshal(payload["response_format"], &format); err != nil || format.Type != "json_schema" || format.JSONSchema == nil || !format.JSONSchema.Strict {
+					t.Error("strict schema missing")
+				}
+				_, _ = w.Write([]byte(`{"choices":[{"finish_reason":"stop","message":{"content":"{\"ok\":true}"}}],"usage":{"prompt_tokens":100,"completion_tokens":50}}`))
+			}))
+			defer srv.Close()
+			req := Request{User: "test", MaxTokens: 1536, Schema: &JSONSchema{Name: "test", Strict: true, Schema: map[string]any{"type": "object"}}}
+			if vision {
+				req.Model = defaultGroqVisionModel
+				req.Images = []Image{{DataURI: "data:image/png;base64,dGVzdA=="}}
+			}
+			if _, err := newTestClient(srv.URL).CompleteJSON(context.Background(), req); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestInvalidOutputsAreChargedButNeverRetried(t *testing.T) {
+	cases := []struct{ name, finish, message string }{
+		{"truncated", "length", `{"content":"partial"}`},
+		{"refused", "stop", `{"content":"no", "refusal":"policy"}`},
+		{"tool", "stop", `{"content":"text", "tool_calls":[{}]}`},
+		{"empty", "stop", `{"content":""}`},
+		{"missing", "stop", `{}`},
+		{"invalid json", "stop", `{"content":"not JSON"}`},
+		{"fenced json", "stop", `{"content":"\u0060\u0060\u0060json\n{}\n\u0060\u0060\u0060"}`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var attempts atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				attempts.Add(1)
+				_, _ = fmt.Fprintf(w, `{"choices":[{"finish_reason":%q,"message":%s}],"usage":{"prompt_tokens":100,"completion_tokens":50}}`, tc.finish, tc.message)
+			}))
+			defer srv.Close()
+			c := newTestClient(srv.URL)
+			_, err := c.CompleteJSON(context.Background(), Request{Schema: &JSONSchema{Strict: true}})
+			if !errors.Is(err, ErrInvalidResponse) || attempts.Load() != 1 || c.costMicro.Load() == 0 {
+				t.Fatalf("err=%v attempts=%d cost=%d", err, attempts.Load(), c.costMicro.Load())
+			}
+			if used := c.limiter.(*testLimiter).used.Load(); used != 150 {
+				t.Fatalf("reconciled usage=%d", used)
+			}
+		})
+	}
+}
+
+func TestFeatureValidatorAndUnsupportedRequests(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"choices":[{"finish_reason":"stop","message":{"content":"{}"}}]}`))
+	}))
+	defer srv.Close()
+	c := newTestClient(srv.URL)
+	_, err := c.CompleteJSON(context.Background(), Request{Schema: &JSONSchema{Strict: true}, Validate: func(string) error { return errors.New("missing score") }})
+	if !errors.Is(err, ErrInvalidResponse) {
+		t.Fatalf("feature validation: %v", err)
+	}
+	for _, req := range []Request{{Model: "gpt-4o"}, {ReasoningEffort: "none"}, {Images: []Image{{DataURI: "test"}}}, {MaxTokens: -1}} {
+		before := c.limiter.(*testLimiter).reservations.Load()
+		if _, err := c.Complete(context.Background(), req); err == nil {
+			t.Error("unsupported request accepted")
+		}
+		if before != c.limiter.(*testLimiter).reservations.Load() {
+			t.Error("invalid request consumed quota")
+		}
+	}
+	if _, err := c.CompleteJSON(context.Background(), Request{}); err == nil {
+		t.Fatal("missing schema accepted")
+	}
+}
+
+func TestLongRetryHintRespectsDeadline(t *testing.T) {
+	var attempts atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		attempts.Add(1)
+		w.Header().Set("Retry-After", "600")
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer srv.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	_, err := newTestClient(srv.URL).Complete(ctx, Request{})
+	if !errors.Is(err, ErrRateLimited) || attempts.Load() != 1 {
+		t.Fatalf("err=%v attempts=%d", err, attempts.Load())
+	}
+}
 
 // ── response parsing ─────────────────────────────────────────
 
@@ -31,7 +213,7 @@ func TestExtractJSON(t *testing.T) {
 		},
 		{
 			"prose before and after",
-			`Sure! Here is the result: {"a":1} — let me know if you need more.`,
+			`Sure! Here is the result: {"a":1} - let me know if you need more.`,
 			`{"a":1}`,
 		},
 		{"nested objects", `{"a":{"b":{"c":2}}}`, `{"a":{"b":{"c":2}}}`},
@@ -51,7 +233,7 @@ func TestExtractJSON(t *testing.T) {
 		{"no object at all", `just prose`, ""},
 		{"empty", ``, ""},
 		// Wrapped in an array, the first balanced object is still what
-		// comes back — the callers unmarshal an object, not the array.
+		// comes back - the callers unmarshal an object, not the array.
 		{"object inside an array", `[{"a":1}]`, `{"a":1}`},
 	}
 
@@ -109,23 +291,23 @@ func TestPriceOf(t *testing.T) {
 	}{
 		{
 			"known chat model",
-			"llama-3.3-70b-versatile",
+			"openai/gpt-oss-120b",
 			usage{PromptTokens: million, CompletionTokens: 0},
-			0.59,
+			0.15,
 		},
 		{
 			"known chat model, output tokens",
-			"llama-3.3-70b-versatile",
+			"openai/gpt-oss-120b",
 			usage{PromptTokens: 0, CompletionTokens: million},
-			0.79,
+			0.60,
 		},
 		{
 			// Groq prefixes vision models with the vendor, so matching
 			// must be on substring rather than on a prefix.
 			"vendor-prefixed model still matches",
-			"meta-llama/llama-4-scout-17b-16e-instruct",
+			"qwen/qwen3.8-27b",
 			usage{PromptTokens: million, CompletionTokens: 0},
-			0.11,
+			0.80,
 		},
 		{
 			// Deliberately expensive so an unknown model trips the
@@ -133,9 +315,9 @@ func TestPriceOf(t *testing.T) {
 			"unknown model uses fallback pricing",
 			"some-model-we-have-never-seen",
 			usage{PromptTokens: million, CompletionTokens: million},
-			3.00,
+			5.00,
 		},
-		{"zero usage costs nothing", "llama-3.3-70b-versatile", usage{}, 0},
+		{"zero usage costs nothing", "openai/gpt-oss-120b", usage{}, 0},
 	}
 
 	for _, tc := range cases {
@@ -162,7 +344,7 @@ func TestParseRetryAfter(t *testing.T) {
 		{"negative", "-5", 0},
 		{"unparseable", "later", 0},
 		// A long limit window must not pin one request open for minutes.
-		{"above the cap", "600", maxRetryAfter},
+		{"long provider hint", "600", 600 * time.Second},
 	}
 
 	for _, tc := range cases {
@@ -178,8 +360,7 @@ func TestParseRetryAfter(t *testing.T) {
 	}
 }
 
-// The breaker is the only thing standing between a runaway loop and a
-// real bill, so it must refuse the call before any HTTP request.
+// The estimated usage guard must reject calls before contacting the provider.
 func TestComplete_CircuitBreakerOpenAtLimit(t *testing.T) {
 	var called atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -188,7 +369,7 @@ func TestComplete_CircuitBreakerOpenAtLimit(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	c := &Client{apiKey: "test-key", baseURL: srv.URL, model: "llama-3.3-70b-versatile"}
+	c := &Client{apiKey: "test-key", baseURL: srv.URL, model: defaultGroqModel, limiter: &testLimiter{}}
 	c.costLimitUSD = 1.0
 	c.costMicro.Store(1_000_000) // exactly at the limit
 
@@ -202,7 +383,7 @@ func TestComplete_CircuitBreakerOpenAtLimit(t *testing.T) {
 }
 
 func TestStats_ReportsBreakerState(t *testing.T) {
-	c := &Client{apiKey: "test-key", model: "llama-3.3-70b-versatile"}
+	c := &Client{apiKey: "test-key", model: defaultGroqModel, limiter: &testLimiter{}}
 	c.costLimitUSD = 10.0
 
 	c.costMicro.Store(4_000_000) // $4 of $10
@@ -241,7 +422,7 @@ func TestComplete_DisabledClient(t *testing.T) {
 // ── provider transport ───────────────────────────────────────
 
 func newTestClient(baseURL string) *Client {
-	c := &Client{apiKey: "test-key", baseURL: baseURL, model: "llama-3.3-70b-versatile"}
+	c := &Client{apiKey: "test-key", baseURL: baseURL, model: defaultGroqModel, limiter: &testLimiter{}}
 	c.costLimitUSD = defaultCostLimitUSD
 	return c
 }
@@ -253,7 +434,7 @@ func TestComplete_Success(t *testing.T) {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{
-			"choices":[{"message":{"content":"<think>weighing it up</think>A tidy description."}}],
+			"choices":[{"finish_reason":"stop","message":{"content":"<think>weighing it up</think>A tidy description."}}],
 			"usage":{"prompt_tokens":100,"completion_tokens":50}
 		}`))
 	}))
@@ -283,13 +464,13 @@ func TestComplete_RetriesOnRateLimit(t *testing.T) {
 	var attempts atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if attempts.Add(1) == 1 {
-			w.Header().Set("Retry-After", "0")
+			w.Header().Set("Retry-After", "0.001")
 			w.WriteHeader(http.StatusTooManyRequests)
 			_, _ = w.Write([]byte(`{"error":{"message":"rate limit reached"}}`))
 			return
 		}
 		_, _ = w.Write([]byte(`{
-			"choices":[{"message":{"content":"second time lucky"}}],
+			"choices":[{"finish_reason":"stop","message":{"content":"second time lucky"}}],
 			"usage":{"prompt_tokens":10,"completion_tokens":5}
 		}`))
 	}))
@@ -343,43 +524,6 @@ func TestComplete_NoChoicesReturned(t *testing.T) {
 
 	if _, err := newTestClient(srv.URL).Complete(ctx, Request{User: "hi"}); err == nil {
 		t.Error("Complete: got nil error on an empty choices array, want failure")
-	}
-}
-
-func TestCompleteJSON_UnwrapsFencedObject(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`{
-			"choices":[{"message":{"content":"Here you go:\n` +
-			"```json\\n{\\\"scores\\\":[{\\\"variant\\\":1,\\\"accuracy\\\":0.9}]}\\n```" +
-			`"}}],
-			"usage":{"prompt_tokens":10,"completion_tokens":5}
-		}`))
-	}))
-	defer srv.Close()
-
-	got, err := newTestClient(srv.URL).
-		CompleteJSON(context.Background(), Request{Feature: "copy_gen", User: "score these"})
-	if err != nil {
-		t.Fatalf("CompleteJSON: %v", err)
-	}
-	want := `{"scores":[{"variant":1,"accuracy":0.9}]}`
-	if got != want {
-		t.Errorf("CompleteJSON = %q, want %q", got, want)
-	}
-}
-
-func TestCompleteJSON_NoObjectInResponse(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`{
-			"choices":[{"message":{"content":"I am unable to score these variants."}}],
-			"usage":{}
-		}`))
-	}))
-	defer srv.Close()
-
-	if _, err := newTestClient(srv.URL).
-		CompleteJSON(context.Background(), Request{User: "score these"}); err == nil {
-		t.Error("CompleteJSON: got nil error on a prose-only response, want failure")
 	}
 }
 
@@ -441,26 +585,5 @@ func TestNewClient_DisabledWithoutKeys(t *testing.T) {
 	// The budget must still be sane so the breaker is not wedged open at $0.
 	if c.costLimitUSD != defaultCostLimitUSD {
 		t.Errorf("costLimitUSD = %v, want %v", c.costLimitUSD, defaultCostLimitUSD)
-	}
-}
-
-func TestNewClient_MalformedCostLimitFallsBack(t *testing.T) {
-	t.Setenv("GROQ_API_KEY", "test-key")
-	t.Setenv("AI_MONTHLY_COST_LIMIT_USD", "not-a-number")
-
-	if c := NewClient(nil); c.costLimitUSD != defaultCostLimitUSD {
-		t.Errorf("costLimitUSD = %v, want the default %v", c.costLimitUSD, defaultCostLimitUSD)
-	}
-
-	// Zero would wedge the breaker permanently open.
-	t.Setenv("AI_MONTHLY_COST_LIMIT_USD", "0")
-	if c := NewClient(nil); c.costLimitUSD != defaultCostLimitUSD {
-		t.Errorf("costLimitUSD = %v on a zero limit, want the default %v",
-			c.costLimitUSD, defaultCostLimitUSD)
-	}
-
-	t.Setenv("AI_MONTHLY_COST_LIMIT_USD", "12.50")
-	if c := NewClient(nil); c.costLimitUSD != 12.50 {
-		t.Errorf("costLimitUSD = %v, want 12.50", c.costLimitUSD)
 	}
 }

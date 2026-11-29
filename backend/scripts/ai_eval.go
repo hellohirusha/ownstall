@@ -31,6 +31,7 @@ import (
 	"github.com/hellohirusha/ownstall/internal/services"
 	"github.com/hellohirusha/ownstall/pkg/ai"
 	"github.com/hellohirusha/ownstall/pkg/database"
+	"github.com/hellohirusha/ownstall/pkg/queue"
 )
 
 // TestCase is one product the generator must write copy for.
@@ -181,12 +182,20 @@ func main() {
 	}
 	defer db.Close()
 
-	aiClient := ai.NewClient(db)
+	queueClient, err := queue.NewClient()
+	if err != nil {
+		log.Fatalf("Redis quota coordination required: %v", err)
+	}
+	defer func() { _ = queueClient.Redis().Close() }()
+	aiClient := ai.NewClient(db, ai.NewRedisLimiter(queueClient.Redis(), os.Getenv("AI_QUOTA_SCOPE")))
+	if err := aiClient.ConfigurationError(); err != nil {
+		log.Fatal(err)
+	}
 	if !aiClient.Enabled() {
-		log.Fatal("No AI provider configured (set GROQ_API_KEY or OPENAI_API_KEY)")
+		log.Fatal("AI requires GROQ_API_KEY and Redis quota coordination")
 	}
 
-	copySvc := &services.CopyGeneratorService{DB: db, AI: aiClient}
+	copySvc := &services.CopyGeneratorService{DB: db, AI: aiClient, AutoPublishEnabled: false}
 
 	cases := testDataset
 	if *limit > 0 && *limit < len(cases) {
@@ -213,9 +222,11 @@ func main() {
 		fmt.Printf("[%2d/%d] %s\n", i+1, len(cases), tc.Name)
 
 		start := time.Now()
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 		copies, err := copySvc.GenerateCopyForText(
-			context.Background(), tc.Name, tc.Description, tc.Tags, tc.Price,
+			ctx, tc.Name, tc.Description, tc.Tags, tc.Price,
 		)
+		cancel()
 		latency := time.Since(start).Milliseconds()
 
 		if err != nil {
@@ -238,7 +249,8 @@ func main() {
 		if len(flagged) > 0 {
 			flaggedCases++
 		}
-		if best.WillAutoPublish {
+		passedThreshold := best.QualityScore >= 0.85
+		if passedThreshold {
 			passCount++
 		}
 		if tc.HumanRating > 0 {
@@ -258,7 +270,7 @@ func main() {
 			WordCount:       best.WordCount,
 			VariantCount:    len(copies),
 			LatencyMs:       latency,
-			PassedThreshold: best.WillAutoPublish,
+			PassedThreshold: passedThreshold,
 			FlaggedTerms:    flagged,
 		})
 
@@ -293,7 +305,7 @@ func main() {
 	fmt.Println("======================")
 	fmt.Printf("Completed:            %d/%d (%d failed)\n",
 		report.Completed, report.TotalTestCases, report.Failed)
-	fmt.Printf("Auto-publish rate:    %.1f%%\n", report.PassRate*100)
+	fmt.Printf("Quality threshold:    %.1f%%\n", report.PassRate*100)
 	fmt.Printf("Avg quality score:    %.3f\n", report.AvgQualityScore)
 	fmt.Printf("Flagged for review:   %.1f%% (literal match, verify each)\n", report.FlaggedRate*100)
 	if report.AvgHumanRating != nil {
@@ -302,8 +314,8 @@ func main() {
 		fmt.Printf("Avg human rating:     unrated (fill in human_rating and re-run)\n")
 	}
 	fmt.Printf("Avg latency:          %.0fms\n", report.AvgLatencyMs)
-	fmt.Printf("Cost for this run:    $%.6f\n", report.CostUSD)
-	fmt.Printf("Cost per case:        $%.6f\n", report.CostPerCase)
+	fmt.Printf("Estimated usage value: $%.6f (not provider billing)\n", report.CostUSD)
+	fmt.Printf("Estimated per case:    $%.6f\n", report.CostPerCase)
 
 	encoded, err := json.MarshalIndent(report, "", "  ")
 	if err != nil {

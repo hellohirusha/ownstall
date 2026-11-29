@@ -262,18 +262,22 @@ func main() {
 
 	// AI features. A missing API key yields a disabled client whose
 	// calls return ai.ErrDisabled, so the API still boots without one.
-	aiClient := ai.NewClient(db)
-	if aiClient.Enabled() {
-		log.Printf("AI enabled (model: %s)", aiClient.Model())
+	aiLimiter := ai.NewRedisLimiter(queueClient.Redis(), os.Getenv("AI_QUOTA_SCOPE"))
+	aiClient := ai.NewClient(db, aiLimiter)
+	if err := aiClient.ConfigurationError(); err != nil {
+		log.Printf("WARNING: AI disabled: %v", err)
+	} else if aiClient.Enabled() {
+		log.Printf("AI enabled (text: %s, vision: %s; drafts require review)", aiClient.Model(), aiClient.VisionModel())
 	} else {
-		log.Println("WARNING: no GROQ_API_KEY or OPENAI_API_KEY — AI features disabled")
+		log.Println("WARNING: AI disabled; GROQ_API_KEY and Redis quota coordination are required")
 	}
 
 	recommendationService := &services.RecommendationService{DB: db, Embedder: ai.LexicalEmbedder{}}
 	copyGenerator := &services.CopyGeneratorService{
-		DB:              db,
-		AI:              aiClient,
-		Recommendations: recommendationService,
+		DB:                 db,
+		AI:                 aiClient,
+		Recommendations:    recommendationService,
+		AutoPublishEnabled: false,
 	}
 	autoReplyService := &services.AutoReplyService{
 		DB:            db,
@@ -288,9 +292,11 @@ func main() {
 			ticker := time.NewTicker(2 * time.Minute)
 			defer ticker.Stop()
 			for range ticker.C {
+				ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 				drafted, err := autoReplyService.ProcessNewTickets(
-					context.Background(), services.DefaultAutoReplyConfig,
+					ctx, services.DefaultAutoReplyConfig,
 				)
+				cancel()
 				if err != nil {
 					log.Printf("auto-reply drafter: %v", err)
 					continue

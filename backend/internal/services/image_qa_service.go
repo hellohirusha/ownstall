@@ -3,7 +3,6 @@ package services
 import (
 	"context"
 	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -89,17 +88,21 @@ func (s *ImageQAService) AnalyzeProductImage(
 		// returns a truncated think block with no JSON in it.
 		ReasoningEffort: "none",
 		MaxTokens:       400,
+		Schema:          imageAssessmentSchema,
+		Validate: func(raw string) error {
+			_, err := parseImageAssessment(raw)
+			return err
+		},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("image analysis failed: %w", err)
 	}
 
-	var result ImageQAResult
-	if err := json.Unmarshal([]byte(response), &result); err != nil {
+	result, err := parseImageAssessment(response)
+	if err != nil {
 		return nil, fmt.Errorf("failed to parse image QA response: %w", err)
 	}
 
-	result.QualityScore = clamp01(result.QualityScore)
 	result.Passed = result.QualityScore >= imagePassThreshold
 	result.ImageURL = imageURL
 	if result.Issues == nil {
@@ -144,16 +147,32 @@ func (s *ImageQAService) AnalyzeProductImages(
 		return nil, fmt.Errorf("failed to read product images: %w", err)
 	}
 
+	return collectImageResults(ctx, urls, func(ctx context.Context, url string) (*ImageQAResult, error) {
+		return s.AnalyzeProductImage(ctx, tenantID, productID, url)
+	})
+}
+
+func collectImageResults(ctx context.Context, urls []string, analyze func(context.Context, string) (*ImageQAResult, error)) ([]*ImageQAResult, error) {
 	results := make([]*ImageQAResult, 0, len(urls))
+	var firstFailure error
 	for _, url := range urls {
-		result, err := s.AnalyzeProductImage(ctx, tenantID, productID, url)
+		if err := ctx.Err(); err != nil {
+			return results, err
+		}
+		result, err := analyze(ctx, url)
 		if err != nil {
+			if firstFailure == nil {
+				firstFailure = err
+			}
 			fmt.Printf("image_qa: %s failed: %v\n", url, err)
 			continue
 		}
 		results = append(results, result)
 	}
 
+	if len(results) == 0 && firstFailure != nil {
+		return nil, firstFailure
+	}
 	return results, nil
 }
 

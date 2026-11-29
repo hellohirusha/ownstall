@@ -2,7 +2,6 @@ package services
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -31,10 +30,9 @@ type AutoReplyConfig struct {
 	BatchSize int
 }
 
-// DefaultAutoReplyConfig is deliberately conservative: 90% confidence
-// before anything reaches a customer unreviewed.
+// DefaultAutoReplyConfig requires staff review of every draft.
 var DefaultAutoReplyConfig = AutoReplyConfig{
-	AutoSendAboveThreshold: 0.90,
+	AutoSendAboveThreshold: 0,
 	MaxDraftsPerDay:        200,
 	BatchSize:              5,
 }
@@ -90,32 +88,28 @@ Respond with JSON only:
 		ticket.CustomerEmail, ticket.Subject, conversation.String())
 
 	response, err := s.AI.CompleteJSON(ctx, ai.Request{
-		Feature:     "auto_reply",
-		TenantID:    tenantID,
-		ReferenceID: ticketID,
-		System:      systemPrompt,
-		User:        userPrompt,
-		Temperature: 0.3,
-		MaxTokens:   600,
+		Feature:         "auto_reply",
+		TenantID:        tenantID,
+		ReferenceID:     ticketID,
+		System:          systemPrompt,
+		User:            userPrompt,
+		Temperature:     0.3,
+		MaxTokens:       1536,
+		ReasoningEffort: "low",
+		Schema:          supportDraftSchema,
+		Validate: func(raw string) error {
+			_, err := parseSupportDraft(raw)
+			return err
+		},
 	})
 	if err != nil {
 		return fmt.Errorf("draft generation failed: %w", err)
 	}
 
-	var draft struct {
-		Reply          string  `json:"reply"`
-		Confidence     float64 `json:"confidence"`
-		Reasoning      string  `json:"reasoning"`
-		ShouldEscalate bool    `json:"should_escalate"`
-	}
-	if err := json.Unmarshal([]byte(response), &draft); err != nil {
+	draft, err := parseSupportDraft(response)
+	if err != nil {
 		return fmt.Errorf("failed to parse draft: %w", err)
 	}
-	if strings.TrimSpace(draft.Reply) == "" {
-		return fmt.Errorf("draft for ticket %s was empty", ticketID)
-	}
-
-	draft.Confidence = clamp01(draft.Confidence)
 
 	if _, err := s.DB.Exec(ctx, `
         UPDATE tickets
@@ -128,11 +122,7 @@ Respond with JSON only:
 	fmt.Printf("auto_reply: drafted ticket %s (confidence %.2f, escalate=%v)\n",
 		ticketID, draft.Confidence, draft.ShouldEscalate)
 
-	shouldSend := !draft.ShouldEscalate &&
-		config.AutoSendAboveThreshold > 0 &&
-		draft.Confidence >= config.AutoSendAboveThreshold
-
-	if !shouldSend {
+	if !shouldSendDraft(draft, config) {
 		return nil
 	}
 
@@ -316,15 +306,30 @@ func (s *AutoReplyService) ProcessNewTickets(ctx context.Context, config AutoRep
 	// allows ~30 requests/minute, and a burst here would 429 the copy
 	// generator running alongside it.
 	drafted := 0
+	var firstFailure error
 	for _, t := range targets {
+		if err := ctx.Err(); err != nil {
+			return drafted, err
+		}
 		if err := s.GenerateDraft(ctx, t.tenantID, t.ticketID, config); err != nil {
+			if firstFailure == nil {
+				firstFailure = err
+			}
 			fmt.Printf("auto_reply: draft failed for ticket %s: %v\n", t.ticketID, err)
 			continue
 		}
 		drafted++
 	}
 
+	if drafted == 0 && firstFailure != nil {
+		return 0, firstFailure
+	}
 	return drafted, nil
+}
+
+func shouldSendDraft(draft supportDraft, config AutoReplyConfig) bool {
+	return !draft.ShouldEscalate && config.AutoSendAboveThreshold > 0 &&
+		config.AutoSendAboveThreshold <= 1 && draft.Confidence >= config.AutoSendAboveThreshold
 }
 
 // CountTicketsMissingDraft reports how many open tickets have no AI
