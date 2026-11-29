@@ -117,11 +117,26 @@ function scoreBarColor(score: number) {
   return "bg-red-400";
 }
 
+function aiErrorMessage(message: string): string {
+  const lower = message.toLowerCase();
+  if (lower.includes("quota unavailable") || lower.includes("rate limit"))
+    return "AI quota is temporarily unavailable. Please try again later.";
+  if (lower.includes("coordination unavailable") || lower.includes("redis"))
+    return "AI is paused because its shared quota service is unavailable.";
+  if (lower.includes("estimated usage limit") || lower.includes("budget"))
+    return "AI is paused because the estimated usage limit was reached.";
+  if (lower.includes("unusable response") || lower.includes("invalidresponse"))
+    return "The model returned an incomplete result. Please try again.";
+  if (lower.includes("disabled") || lower.includes("configuration"))
+    return "Remote AI is not configured. Local recommendations remain available.";
+  return "AI could not complete this request. Please try again.";
+}
+
 export function AIFeaturesPage() {
   const [selectedProductId, setSelectedProductId] = useState("");
   const [generatedCopies, setGeneratedCopies] = useState<GeneratedCopy[]>([]);
 
-  const { data, loading, refetch } = useQuery<{
+  const { data, loading, error: overviewError, refetch } = useQuery<{
     aiStats: AIStats;
     productsMissingCopy: { id: string; name: string }[];
   }>(GET_AI_OVERVIEW);
@@ -131,15 +146,10 @@ export function AIFeaturesPage() {
   }>(GENERATE_COPY, {
     onCompleted: (d) => {
       setGeneratedCopies(d.generateProductCopy);
-      const published = d.generateProductCopy.filter((c) => c.willAutoPublish).length;
-      toast.success(
-        published > 0
-          ? `Generated 3 variants — best one auto-published`
-          : `Generated 3 variants — none cleared the auto-publish bar`
-      );
-      refetch();
+      toast.success(`Generated ${d.generateProductCopy.length} variants - ready for review`);
+      void refetch();
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => toast.error(aiErrorMessage(e.message)),
   });
 
   const [indexAll, { loading: indexing }] = useMutation<{
@@ -147,9 +157,9 @@ export function AIFeaturesPage() {
   }>(INDEX_ALL_PRODUCTS, {
     onCompleted: (d) => {
       toast.success(`Indexed ${d.indexAllProducts.count} products`);
-      refetch();
+      void refetch();
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => toast.error(aiErrorMessage(e.message)),
   });
 
   const [processTickets, { loading: processing }] = useMutation<{
@@ -157,22 +167,22 @@ export function AIFeaturesPage() {
   }>(PROCESS_TICKETS, {
     onCompleted: (d) => {
       toast.success(`Drafted ${d.processNewTickets.processed} ticket(s)`);
-      refetch();
+      void refetch();
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => toast.error(aiErrorMessage(e.message)),
   });
 
   const stats = data?.aiStats;
   const circuitOpen = stats?.circuitBreakerOpen ?? false;
   const aiDisabled = stats ? !stats.enabled : false;
-  const blocked = circuitOpen || aiDisabled;
+  const blocked = loading || !stats || circuitOpen || aiDisabled;
 
   const cards = [
     {
       icon: Sparkles,
       title: "Copy Generator",
-      metric: `${stats?.copyGen.autoPublished ?? 0} auto-published`,
-      sub: `${stats?.copyGen.generated ?? 0} generated · avg ${(
+      metric: `${stats?.copyGen.generated ?? 0} generated`,
+      sub: `Avg score ${(
         (stats?.copyGen.avgQualityScore ?? 0) * 100
       ).toFixed(0)}%`,
       style: CARD_STYLES.purple,
@@ -180,8 +190,8 @@ export function AIFeaturesPage() {
     {
       icon: Zap,
       title: "Auto-Reply",
-      metric: `${stats?.autoReply.autoSent ?? 0} auto-sent`,
-      sub: `${((stats?.autoReply.deflectionRate ?? 0) * 100).toFixed(0)}% deflection`,
+      metric: `${stats?.autoReply.drafted ?? 0} drafted`,
+      sub: "Human review required",
       style: CARD_STYLES.blue,
     },
     {
@@ -205,7 +215,7 @@ export function AIFeaturesPage() {
       <AdminNav />
 
       <div className="max-w-5xl mx-auto px-4 py-6">
-        <div className="flex items-center justify-between mb-6">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
           <div>
             <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
               <Sparkles size={24} className="text-purple-500" />
@@ -216,7 +226,7 @@ export function AIFeaturesPage() {
             </p>
           </div>
 
-          {/* Month-to-date spend against the budget */}
+          {/* Estimated usage value; this is not a provider invoice. */}
           <div
             className={`flex items-center gap-2 px-4 py-2 rounded-xl border ${
               circuitOpen ? "bg-red-50 border-red-200" : "bg-green-50 border-green-200"
@@ -228,25 +238,26 @@ export function AIFeaturesPage() {
             />
             <div>
               <p className="text-xs font-semibold text-gray-900">
-                ${(stats?.costUsd ?? 0).toFixed(4)}
+                <span className="sr-only">Estimated usage value </span>${(stats?.costUsd ?? 0).toFixed(4)}
                 <span className="text-gray-400"> / ${stats?.costLimitUsd ?? 0}</span>
               </p>
+              <p className="text-[10px] text-gray-400">Estimated value, not provider billing</p>
               <p className={`text-xs ${circuitOpen ? "text-red-500" : "text-gray-400"}`}>
                 {circuitOpen
                   ? "Circuit breaker open"
-                  : `${stats?.totalRequests ?? 0} calls this month`}
+                  : `${stats?.totalRequests ?? 0} AI operations this month`}
               </p>
             </div>
           </div>
         </div>
 
-        {aiDisabled && (
+        {(aiDisabled || overviewError) && (
           <div className="mb-6 p-4 bg-amber-50 border border-amber-200 rounded-xl flex items-start gap-3">
             <AlertCircle size={18} className="text-amber-500 flex-shrink-0 mt-0.5" />
             <div>
-              <p className="font-medium text-amber-800">No AI provider configured</p>
+              <p className="font-medium text-amber-800">{overviewError ? "AI status is unavailable" : "Remote AI is unavailable"}</p>
               <p className="text-sm text-amber-600 mt-0.5">
-                Set GROQ_API_KEY (or OPENAI_API_KEY) on the API to enable these features.
+                Check the Groq API key, approved model IDs, shared Redis quota service, and monthly usage guard. Local recommendations continue to work.
               </p>
             </div>
           </div>
@@ -256,10 +267,9 @@ export function AIFeaturesPage() {
           <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-xl flex items-start gap-3">
             <AlertCircle size={18} className="text-red-500 flex-shrink-0 mt-0.5" />
             <div>
-              <p className="font-medium text-red-800">AI cost limit reached</p>
+              <p className="font-medium text-red-800">Estimated usage limit reached</p>
               <p className="text-sm text-red-600 mt-0.5">
-                Calls are paused until the monthly budget resets, or until
-                AI_MONTHLY_COST_LIMIT_USD is raised.
+                Remote model calls are paused. This estimate is a local guard, not provider billing.
               </p>
             </div>
           </div>
@@ -287,14 +297,14 @@ export function AIFeaturesPage() {
             Product copy generator
           </h2>
           <p className="text-sm text-gray-500 mb-4">
-            Writes three tones, scores them, and publishes the best automatically at 85%+.
+            Generates up to three descriptions and scores them. Review and apply a draft yourself.
           </p>
 
-          <div className="flex gap-3 mb-4">
+          <div className="flex flex-col sm:flex-row gap-3 mb-4">
             <select
               value={selectedProductId}
               onChange={(e) => setSelectedProductId(e.target.value)}
-              className="flex-1 px-3 py-2 border border-gray-200 rounded-lg text-sm
+              className="min-w-0 flex-1 px-3 py-2 border border-gray-200 rounded-lg text-sm
                          focus:outline-none focus:ring-2 focus:ring-purple-500"
             >
               <option value="">
@@ -312,7 +322,7 @@ export function AIFeaturesPage() {
                 generateCopy({ variables: { productId: selectedProductId } })
               }
               disabled={generating || !selectedProductId || blocked}
-              className="flex items-center gap-2 px-4 py-2 bg-purple-500 hover:bg-purple-600
+              className="flex justify-center items-center gap-2 px-4 py-2 bg-purple-500 hover:bg-purple-600
                          text-white text-sm rounded-lg font-medium disabled:opacity-50"
             >
               {generating ? (
@@ -320,7 +330,7 @@ export function AIFeaturesPage() {
               ) : (
                 <Sparkles size={14} />
               )}
-              Generate 3 variants
+              Generate up to 3 variants
             </button>
           </div>
 
@@ -363,6 +373,11 @@ export function AIFeaturesPage() {
                       </span>
                     </div>
                   </div>
+                  {!copy.willAutoPublish && (
+                    <span className="inline-flex mb-2 text-xs text-gray-600 bg-gray-100 px-2 py-0.5 rounded-full">
+                      Draft only
+                    </span>
+                  )}
                   <p className="text-sm text-gray-700 leading-relaxed">{copy.body}</p>
                 </div>
               ))}
@@ -372,7 +387,7 @@ export function AIFeaturesPage() {
 
         {/* ── Recommendations ──────────────────────────────── */}
         <div className="bg-white rounded-xl border border-gray-100 p-6 mb-6">
-          <div className="flex items-center justify-between">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
               <h2 className="font-semibold text-gray-900 flex items-center gap-2">
                 <TrendingUp size={16} className="text-brand-600" />
@@ -400,7 +415,7 @@ export function AIFeaturesPage() {
 
         {/* ── Auto-reply ───────────────────────────────────── */}
         <div className="bg-white rounded-xl border border-gray-100 p-6">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
               <h2 className="font-semibold text-gray-900 flex items-center gap-2">
                 <Zap size={16} className="text-blue-500" />
@@ -427,9 +442,9 @@ export function AIFeaturesPage() {
 
           <div className="mt-4 pt-4 border-t border-gray-100 text-sm text-gray-600">
             <p>
-              Auto-send threshold: <strong>90% confidence</strong>
+              <strong>Draft only - human review required</strong>
               <span className="text-gray-400 ml-2 text-xs">
-                replies at or above it are sent and the ticket is resolved, without review
+                AI drafts are saved on tickets and never sent automatically
               </span>
             </p>
             <p className="mt-1 text-xs text-gray-400">
