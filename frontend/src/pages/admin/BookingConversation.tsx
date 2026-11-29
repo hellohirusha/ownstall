@@ -67,12 +67,12 @@ const COMPLETE_BOOKING = gql`
 `;
 
 export function BookingConversationPage() {
-  const { id } = useParams<{ id: string }>();
+  const { id } = useParams<{ id: string; }>();
   const [messageBody, setMessageBody] = useState("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const currentUserEmail = JSON.parse(localStorage.getItem("user") ?? "{}").email ?? "";
 
-  const { data, loading, refetch } = useQuery<{ booking: any }>(GET_BOOKING, {
+  const { data, loading, refetch } = useQuery<{ booking: any; }>(GET_BOOKING, {
     variables: { id },
     pollInterval: 10000,
   });
@@ -126,7 +126,7 @@ export function BookingConversationPage() {
         </div>
       ) : (
         <div className="flex-1 flex flex-col overflow-hidden bg-white">
-          {/* Header */}
+
           <div className="border-b border-gray-100 px-6 py-4 bg-white">
             <div className="flex items-center justify-between">
               <div>
@@ -136,7 +136,7 @@ export function BookingConversationPage() {
                 </p>
               </div>
 
-              {/* Status stepper */}
+
               <div className="flex items-center gap-2">
                 {STATUS_STEPS.slice(0, -1).map((step, i) => (
                   <div key={step} className="flex items-center gap-1">
@@ -155,7 +155,7 @@ export function BookingConversationPage() {
             </div>
           </div>
 
-          {/* Messages */}
+
           <div className="flex-1 overflow-y-auto p-6 space-y-4">
             {booking.messages?.length === 0 && (
               <p className="text-center text-sm text-gray-400 py-8">
@@ -180,10 +180,9 @@ export function BookingConversationPage() {
                     </p>
                     <div
                       className={`px-4 py-2.5 rounded-2xl text-sm
-                        ${
-                          isMine
-                            ? "bg-gray-900 text-white rounded-tr-sm"
-                            : "bg-gray-100 text-gray-900 rounded-tl-sm"
+                        ${isMine
+                          ? "bg-gray-900 text-white rounded-tr-sm"
+                          : "bg-gray-100 text-gray-900 rounded-tl-sm"
                         }`}
                     >
                       <p className="whitespace-pre-wrap">{msg.body}</p>
@@ -195,7 +194,7 @@ export function BookingConversationPage() {
             <div ref={messagesEndRef} />
           </div>
 
-          {/* Action buttons */}
+
           {booking.status === "accepted" && isCreator && (
             <div className="px-6 py-3 border-t border-gray-50 bg-gray-50">
               <button
@@ -227,7 +226,7 @@ export function BookingConversationPage() {
             </div>
           )}
 
-          {/* Message input */}
+
           {!["completed", "cancelled", "declined"].includes(booking.status) && (
             <div className="border-t border-gray-100 p-4">
               <div className="flex gap-2">

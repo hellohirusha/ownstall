@@ -2,8 +2,6 @@
 @import "tailwindcss/components";
 @import "tailwindcss/utilities";
 
-/* Mirrors tailwind.config.js so plain CSS, SVG fills and inline styles can
-   reach the same palette without hardcoding hexes. */
 :root {
   --brand-50: #f0fdfa;
   --brand-100: #ccfbf1;
@@ -53,8 +51,6 @@ code {
     source-code-pro, Menlo, Monaco, Consolas, "Courier New", monospace;
 }
 
-/* Keyboard focus stays visible everywhere, in the brand colour rather than
-   the browser default. */
 :focus-visible {
   outline: 2px solid var(--brand-600);
   outline-offset: 2px;

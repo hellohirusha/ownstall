@@ -91,7 +91,7 @@ type AIStats = {
   costUsd: number;
   costLimitUsd: number;
   circuitBreakerOpen: boolean;
-  copyGen: { generated: number; autoPublished: number; avgQualityScore: number };
+  copyGen: { generated: number; autoPublished: number; avgQualityScore: number; };
   autoReply: {
     drafted: number;
     autoSent: number;
@@ -99,11 +99,11 @@ type AIStats = {
     ticketsMissingDraft: number;
     deflectionRate: number;
   };
-  recommendations: { indexed: number; missing: number };
+  recommendations: { indexed: number; missing: number; };
 };
 
-// Tailwind purges classes it cannot see as complete strings, so the
-// card colours are spelled out rather than built as `bg-${color}-50`.
+
+
 const CARD_STYLES = {
   purple: { wrap: "bg-purple-50", icon: "text-purple-500" },
   blue: { wrap: "bg-blue-50", icon: "text-blue-500" },
@@ -138,7 +138,7 @@ export function AIFeaturesPage() {
 
   const { data, loading, error: overviewError, refetch } = useQuery<{
     aiStats: AIStats;
-    productsMissingCopy: { id: string; name: string }[];
+    productsMissingCopy: { id: string; name: string; }[];
   }>(GET_AI_OVERVIEW);
 
   const [generateCopy, { loading: generating }] = useMutation<{
@@ -153,7 +153,7 @@ export function AIFeaturesPage() {
   });
 
   const [indexAll, { loading: indexing }] = useMutation<{
-    indexAllProducts: { success: boolean; count: number };
+    indexAllProducts: { success: boolean; count: number; };
   }>(INDEX_ALL_PRODUCTS, {
     onCompleted: (d) => {
       toast.success(`Indexed ${d.indexAllProducts.count} products`);
@@ -163,7 +163,7 @@ export function AIFeaturesPage() {
   });
 
   const [processTickets, { loading: processing }] = useMutation<{
-    processNewTickets: { processed: number };
+    processNewTickets: { processed: number; };
   }>(PROCESS_TICKETS, {
     onCompleted: (d) => {
       toast.success(`Drafted ${d.processNewTickets.processed} ticket(s)`);
@@ -226,11 +226,10 @@ export function AIFeaturesPage() {
             </p>
           </div>
 
-          {/* Estimated usage value; this is not a provider invoice. */}
+
           <div
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl border ${
-              circuitOpen ? "bg-red-50 border-red-200" : "bg-green-50 border-green-200"
-            }`}
+            className={`flex items-center gap-2 px-4 py-2 rounded-xl border ${circuitOpen ? "bg-red-50 border-red-200" : "bg-green-50 border-green-200"
+              }`}
           >
             <DollarSign
               size={14}
@@ -290,7 +289,7 @@ export function AIFeaturesPage() {
           ))}
         </div>
 
-        {/* ── Product copy generator ───────────────────────── */}
+
         <div className="bg-white rounded-xl border border-gray-100 p-6 mb-6">
           <h2 className="font-semibold text-gray-900 mb-1 flex items-center gap-2">
             <Sparkles size={16} className="text-purple-500" />
@@ -339,11 +338,10 @@ export function AIFeaturesPage() {
               {generatedCopies.map((copy, i) => (
                 <div
                   key={i}
-                  className={`p-4 rounded-xl border-2 ${
-                    copy.willAutoPublish
+                  className={`p-4 rounded-xl border-2 ${copy.willAutoPublish
                       ? "border-green-300 bg-green-50"
                       : "border-gray-100"
-                  }`}
+                    }`}
                 >
                   <div className="flex items-center justify-between mb-2">
                     <div className="flex items-center gap-2">
@@ -385,9 +383,9 @@ export function AIFeaturesPage() {
           )}
         </div>
 
-        {/* ── Recommendations ──────────────────────────────── */}
+
         <div className="bg-white rounded-xl border border-gray-100 p-6 mb-6">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
               <h2 className="font-semibold text-gray-900 flex items-center gap-2">
                 <TrendingUp size={16} className="text-brand-600" />
@@ -413,7 +411,7 @@ export function AIFeaturesPage() {
           </div>
         </div>
 
-        {/* ── Auto-reply ───────────────────────────────────── */}
+
         <div className="bg-white rounded-xl border border-gray-100 p-6">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>

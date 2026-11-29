@@ -4,10 +4,10 @@ import { ApolloProvider } from "@apollo/client/react";
 import { apolloClient } from "./lib/apollo";
 import App from "./App";
 
-// App owns the routing table, so it has to be rendered inside a router and an
-// Apollo provider. These are smoke tests: each asserts that one audience's
-// entry point resolves to the right page, which is what breaks when a route is
-// renamed or a guard is applied to the wrong scope.
+
+
+
+
 function renderAt(path: string) {
   return render(
     <ApolloProvider client={apolloClient}>
@@ -52,6 +52,6 @@ test("the seller dashboard bounces a signed-out visitor to /login", () => {
 
 test("the operator console bounces a signed-out visitor to its own login", () => {
   renderAt("/platform");
-  // Deliberately not the seller login — the two must never be interchangeable
+
   expect(screen.getByText(/restricted access/i)).toBeInTheDocument();
 });

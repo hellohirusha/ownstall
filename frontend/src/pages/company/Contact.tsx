@@ -30,9 +30,9 @@ export function ContactPage() {
     setForm((prev) => ({ ...prev, [name]: value }));
   };
 
-  // There is no public inbound-message endpoint, and a form that quietly
-  // discards what you typed is worse than no form — so this composes the
-  // message in your own mail client instead of pretending to send it.
+
+
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const subject = encodeURIComponent(form.subject || "Ownstall enquiry");
@@ -87,7 +87,7 @@ export function ContactPage() {
           })}
         </div>
 
-        {/* Compose form */}
+
         <div className="rounded-2xl border border-ink-200 bg-white p-8 shadow-card">
           <h2 className="text-xl font-bold text-ink-900 mb-1">
             Send us a message

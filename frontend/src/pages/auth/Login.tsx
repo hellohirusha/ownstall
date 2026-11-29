@@ -12,10 +12,10 @@ export function Login() {
 
   const [form, setForm] = useState({ email: "", password: "" });
 
-  // The guard stashes where the visitor was headed so a session that expired
-  // mid-task drops them back on the same page instead of the dashboard root.
+
+
   const from =
-    (location.state as { from?: string } | null)?.from ?? "/admin/products";
+    (location.state as { from?: string; } | null)?.from ?? "/admin/products";
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;

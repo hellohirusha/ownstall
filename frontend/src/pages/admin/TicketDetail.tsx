@@ -73,7 +73,7 @@ const SLA_STATUS_CONFIG = {
 };
 
 export function TicketDetailPage() {
-  const { id } = useParams<{ id: string }>();
+  const { id } = useParams<{ id: string; }>();
   const [replyBody, setReplyBody] = useState("");
   const [isInternal, setIsInternal] = useState(false);
   const [showCanned, setShowCanned] = useState(false);
@@ -133,7 +133,7 @@ export function TicketDetailPage() {
         </div>
       ) : (
         <div className="flex-1 flex flex-col overflow-hidden bg-white">
-          {/* Ticket header */}
+
           <div className="border-b border-gray-100 p-4">
             <div className="flex items-start justify-between gap-4">
               <div className="flex-1 min-w-0">
@@ -165,7 +165,7 @@ export function TicketDetailPage() {
                 </div>
               </div>
 
-              {/* Actions */}
+
               <div className="flex items-center gap-2 flex-shrink-0">
                 {ticket.status !== "resolved" && (
                   <button
@@ -195,7 +195,7 @@ export function TicketDetailPage() {
             </div>
           </div>
 
-          {/* Message thread */}
+
           <div className="flex-1 overflow-y-auto p-4 space-y-4">
             {ticket.messages.map((msg: any) => {
               const isCustomer = msg.authorType === "customer";
@@ -206,20 +206,19 @@ export function TicketDetailPage() {
                   key={msg.id}
                   className={`flex gap-3 ${isStaff ? "flex-row-reverse" : ""}`}
                 >
-                  {/* Avatar */}
+
                   <div
                     className={`w-8 h-8 rounded-full flex-shrink-0 flex items-center justify-center
                                text-sm font-medium
-                               ${
-                                 isCustomer
-                                   ? "bg-blue-100 text-blue-600"
-                                   : "bg-gray-100 text-gray-600"
-                               }`}
+                               ${isCustomer
+                        ? "bg-blue-100 text-blue-600"
+                        : "bg-gray-100 text-gray-600"
+                      }`}
                   >
                     {(msg.authorName || msg.authorEmail || "?")[0].toUpperCase()}
                   </div>
 
-                  {/* Message bubble */}
+
                   <div
                     className={`max-w-xl ${isStaff ? "items-end" : "items-start"} flex flex-col`}
                   >
@@ -240,10 +239,9 @@ export function TicketDetailPage() {
 
                     <div
                       className={`px-4 py-3 rounded-2xl text-sm leading-relaxed
-                        ${
-                          msg.isInternal
-                            ? "bg-orange-50 border border-orange-200 text-orange-900"
-                            : isStaff
+                        ${msg.isInternal
+                          ? "bg-orange-50 border border-orange-200 text-orange-900"
+                          : isStaff
                             ? "bg-gray-900 text-white rounded-tr-sm"
                             : "bg-gray-100 text-gray-900 rounded-tl-sm"
                         }`}
@@ -255,7 +253,7 @@ export function TicketDetailPage() {
               );
             })}
 
-            {/* AI Draft suggestion (shown when available) */}
+
             {ticket.aiDraftBody && !ticket.firstResponseAt && (
               <div className="border border-purple-200 bg-purple-50 rounded-xl p-4">
                 <div className="flex items-center justify-between mb-2">
@@ -282,9 +280,9 @@ export function TicketDetailPage() {
             )}
           </div>
 
-          {/* Reply box */}
+
           <div className="border-t border-gray-100 p-4">
-            {/* Toggle: Reply vs Internal Note */}
+
             <div className="flex gap-1 mb-3 bg-gray-100 p-1 rounded-lg w-fit">
               <button
                 onClick={() => setIsInternal(false)}
@@ -303,7 +301,7 @@ export function TicketDetailPage() {
               </button>
             </div>
 
-            {/* Canned responses picker */}
+
             <div className="relative mb-2">
               <button
                 onClick={() => setShowCanned(!showCanned)}
@@ -368,11 +366,10 @@ export function TicketDetailPage() {
                   disabled={!replyBody.trim() || replying}
                   className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium
                              transition-colors disabled:opacity-50
-                             ${
-                               isInternal
-                                 ? "bg-orange-500 hover:bg-orange-600 text-white"
-                                 : "bg-gray-900 hover:bg-gray-800 text-white"
-                             }`}
+                             ${isInternal
+                      ? "bg-orange-500 hover:bg-orange-600 text-white"
+                      : "bg-gray-900 hover:bg-gray-800 text-white"
+                    }`}
                 >
                   <Send size={14} />
                   {replying ? "Sending..." : isInternal ? "Add note" : "Send reply"}

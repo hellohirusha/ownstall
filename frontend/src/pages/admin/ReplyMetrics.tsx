@@ -37,7 +37,7 @@ const GET_SUPPORT_METRICS = gql`
 `;
 
 export function ReplyMetricsPage() {
-  const { data, loading } = useQuery<{ supportMetrics: any }>(GET_SUPPORT_METRICS);
+  const { data, loading } = useQuery<{ supportMetrics: any; }>(GET_SUPPORT_METRICS);
   const metrics = data?.supportMetrics;
 
   const avgFirstResponse = metrics?.avgFirstResponseHours ?? 0;
@@ -87,7 +87,7 @@ export function ReplyMetricsPage() {
         <div className="max-w-6xl mx-auto p-6">
           <h1 className="text-2xl font-bold text-gray-900 mb-6">Support Metrics</h1>
 
-          {/* KPI cards */}
+
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
             {STAT_CARDS.map(({ label, value, icon: Icon, color, bg }) => (
               <div key={label} className="bg-white rounded-xl border border-gray-100 p-4">
@@ -102,7 +102,7 @@ export function ReplyMetricsPage() {
             ))}
           </div>
 
-          {/* Tickets by day chart */}
+
           <div className="bg-white rounded-xl border border-gray-100 p-5 mb-6">
             <h2 className="font-semibold text-gray-900 mb-4">Tickets this week</h2>
             <ResponsiveContainer width="100%" height={200}>
@@ -116,7 +116,7 @@ export function ReplyMetricsPage() {
             </ResponsiveContainer>
           </div>
 
-          {/* Status + priority breakdown */}
+
           <div className="grid grid-cols-2 gap-4">
             {[
               { title: "By status", data: metrics?.ticketsByStatus ?? [], key: "status" },

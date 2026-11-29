@@ -13,26 +13,26 @@ const GET_TENANT = gql`
 `;
 
 export function useTenant() {
-  // The ?store= param takes precedence — hosted domains (e.g. *.vercel.app)
-  // would otherwise be misread as store subdomains. Hostname parsing kicks in
-  // for real per-store subdomains; localStorage is the dev fallback.
+
+
+
   let subdomain =
     new URLSearchParams(window.location.search).get("store") || "";
 
   if (!subdomain) {
-    const parts = window.location.hostname.split("."); // e.g. "teststore.ownstall.app"
+    const parts = window.location.hostname.split(".");
     if (parts.length >= 3) {
-      subdomain = parts[0]; // "teststore"
+      subdomain = parts[0];
     } else {
       subdomain = localStorage.getItem("demo_subdomain") || "";
     }
   } else {
-    // Remember the store so /store, /cart and /order/success work without ?store=
+
     localStorage.setItem("demo_subdomain", subdomain);
   }
 
   const { data, loading, error } = useQuery<{
-    tenant?: { id: string; name: string; subdomain: string; plan: string };
+    tenant?: { id: string; name: string; subdomain: string; plan: string; };
   }>(GET_TENANT, {
     variables: { subdomain },
     skip: !subdomain,

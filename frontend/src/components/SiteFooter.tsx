@@ -4,51 +4,51 @@ import { LogoMark } from "./Logo";
 
 const CONTACT_EMAIL = "hello@ownstall.app";
 
-// Every entry here resolves to a route that exists. Placeholder links in a
-// footer are the fastest way to make a product feel unfinished, so anything
-// without a page behind it lives as a section on /about instead.
+
+
+
 const COLUMNS: {
   heading: string;
-  links: { label: string; to: string }[];
+  links: { label: string; to: string; }[];
 }[] = [
-  {
-    heading: "Marketplace",
-    links: [
-      { label: "Browse stalls", to: "/stores" },
-      { label: "Create an account", to: "/account/signup" },
-      { label: "Buyer sign in", to: "/account/login" },
-    ],
-  },
-  {
-    heading: "Sell",
-    links: [
-      { label: "Open your stall", to: "/signup" },
-      { label: "Seller sign in", to: "/login" },
-      { label: "Seller terms", to: "/terms" },
-    ],
-  },
-  {
-    heading: "Company",
-    links: [
-      { label: "About us", to: "/about" },
-      { label: "Contact", to: "/contact" },
-    ],
-  },
-  {
-    heading: "Legal",
-    links: [
-      { label: "Terms of service", to: "/terms" },
-      { label: "Privacy policy", to: "/privacy" },
-    ],
-  },
-];
+    {
+      heading: "Marketplace",
+      links: [
+        { label: "Browse stalls", to: "/stores" },
+        { label: "Create an account", to: "/account/signup" },
+        { label: "Buyer sign in", to: "/account/login" },
+      ],
+    },
+    {
+      heading: "Sell",
+      links: [
+        { label: "Open your stall", to: "/signup" },
+        { label: "Seller sign in", to: "/login" },
+        { label: "Seller terms", to: "/terms" },
+      ],
+    },
+    {
+      heading: "Company",
+      links: [
+        { label: "About us", to: "/about" },
+        { label: "Contact", to: "/contact" },
+      ],
+    },
+    {
+      heading: "Legal",
+      links: [
+        { label: "Terms of service", to: "/terms" },
+        { label: "Privacy policy", to: "/privacy" },
+      ],
+    },
+  ];
 
 export function SiteFooter() {
   return (
     <footer className="border-t border-ink-200 bg-white">
       <div className="max-w-6xl mx-auto px-4 py-12">
         <div className="grid grid-cols-2 gap-8 md:grid-cols-6">
-          {/* Brand block */}
+
           <div className="col-span-2">
             <div className="flex items-center gap-2 mb-3">
               <LogoMark size={28} />

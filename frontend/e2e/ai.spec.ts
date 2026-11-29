@@ -1,6 +1,6 @@
 import { expect, test, Page } from "@playwright/test";
 
-async function mockAI(page: Page, options: { disabled?: boolean; error?: string; overviewError?: boolean } = {}) {
+async function mockAI(page: Page, options: { disabled?: boolean; error?: string; overviewError?: boolean; } = {}) {
   await page.addInitScript(() => {
     localStorage.setItem("access_token", "test-session");
     localStorage.setItem("user", JSON.stringify({ id: "owner", email: "owner@example.test", role: "owner" }));

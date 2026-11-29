@@ -20,7 +20,7 @@ export function Signup() {
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
     setForm((prev) => ({ ...prev, [name]: value }));
-    // Auto-generate subdomain from store name
+
     if (name === "store_name") {
       setForm((prev) => ({
         ...prev,
@@ -59,8 +59,8 @@ export function Signup() {
 
       saveSession("tenant", data);
 
-      // Record the acceptance against the stall. The checkbox is the consent;
-      // this is the durable evidence of which version was agreed to.
+
+
       try {
         await fetch(`${process.env.REACT_APP_GRAPHQL_URL}`, {
           method: "POST",
@@ -76,8 +76,8 @@ export function Signup() {
           }),
         });
       } catch {
-        // The stall exists either way; a failed audit write must not strand
-        // the seller on a form that already succeeded.
+
+
       }
 
       navigate("/admin/products");

@@ -1,7 +1,7 @@
 import { defineConfig } from "@playwright/test";
 import base from "./playwright.config";
 
-// Browser regression suite with mocked GraphQL; no database or AI calls.
+
 export default defineConfig({
   ...base,
   globalSetup: undefined,

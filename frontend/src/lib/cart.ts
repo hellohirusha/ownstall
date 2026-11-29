@@ -29,7 +29,7 @@ export const useCart = create<CartStore>((set, get) => ({
 
     let updated: CartItem[];
     if (existing) {
-      // Increment quantity if already in cart
+
       updated = items.map((i) =>
         i.variantId === newItem.variantId
           ? { ...i, quantity: i.quantity + newItem.quantity }

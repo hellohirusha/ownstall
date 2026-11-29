@@ -10,7 +10,7 @@ export function CartPage() {
   const { items, removeItem, updateQuantity, totalItems, totalPrice } =
     useCart();
   const [loading, setLoading] = useState(false);
-  // A signed-in shopper should not have to retype the address we already have
+
   const buyer = getSessionUser("buyer");
   const [email, setEmail] = useState(buyer?.email ?? "");
 
@@ -24,10 +24,10 @@ export function CartPage() {
     setLoading(true);
 
     try {
-      // Checkout is open to guests. When a shopper IS signed in we send their
-      // buyer token so the order is attached to their account — but never the
-      // seller token, which is what used to make the stall owner the only
-      // person who could complete a purchase.
+
+
+
+
       const token = getAccessToken("buyer");
       const res = await fetch(
         `${process.env.REACT_APP_API_URL}/api/checkout/session`,
@@ -54,7 +54,7 @@ export function CartPage() {
         return;
       }
 
-      // Redirect to Stripe hosted checkout page
+
       window.location.href = data.checkout_url;
     } catch {
       toast.error("Failed to start checkout");
@@ -98,11 +98,11 @@ export function CartPage() {
           Cart ({totalItems()} {totalItems() === 1 ? "item" : "items"})
         </h1>
 
-        {/* Cart items */}
+
         <div className="bg-white rounded-2xl divide-y divide-gray-100 mb-4 overflow-hidden">
           {items.map((item) => (
             <div key={item.variantId} className="flex gap-4 p-4">
-              {/* Image */}
+
               <div className="w-20 h-20 bg-gray-100 rounded-xl overflow-hidden flex-shrink-0">
                 {item.imageUrl && (
                   <img
@@ -113,7 +113,7 @@ export function CartPage() {
                 )}
               </div>
 
-              {/* Info */}
+
               <div className="flex-1 min-w-0">
                 <h3 className="font-medium text-gray-900 truncate">
                   {item.productName}
@@ -126,7 +126,7 @@ export function CartPage() {
                 </p>
               </div>
 
-              {/* Quantity + remove */}
+
               <div className="flex flex-col items-end gap-2">
                 <button
                   onClick={() => removeItem(item.variantId)}
@@ -162,7 +162,7 @@ export function CartPage() {
           ))}
         </div>
 
-        {/* Order summary */}
+
         <div className="bg-white rounded-2xl p-5 mb-4">
           <h2 className="font-semibold text-gray-900 mb-4">Order summary</h2>
           <div className="space-y-2 text-sm">
@@ -181,7 +181,7 @@ export function CartPage() {
           </div>
         </div>
 
-        {/* Email + Checkout */}
+
         <div className="bg-white rounded-2xl p-5">
           {!buyer && (
             <div className="mb-4 p-3 bg-ink-50 border border-ink-200 rounded-lg text-sm text-ink-600">

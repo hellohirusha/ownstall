@@ -6,9 +6,9 @@ interface RequireAuthProps {
   children: React.ReactNode;
 }
 
-// Gates a route on a session for one audience. It only checks that a token
-// exists — the API is what actually enforces access, and an expired token
-// there triggers the refresh-or-redirect path in lib/apollo.ts.
+
+
+
 export function RequireAuth({ scope, children }: RequireAuthProps) {
   const location = useLocation();
 

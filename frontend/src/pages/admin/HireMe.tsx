@@ -103,7 +103,7 @@ export function HireMePage() {
   const [editMode, setEditMode] = useState(false);
   const [showNewService, setShowNewService] = useState(false);
 
-  const { data, loading, refetch } = useQuery<{ myCreatorProfile: any }>(GET_HIRE_ME_PROFILE);
+  const { data, loading, refetch } = useQuery<{ myCreatorProfile: any; }>(GET_HIRE_ME_PROFILE);
   const [updateProfile] = useMutation(UPDATE_PROFILE, {
     onCompleted: () => {
       toast.success("Profile saved");
@@ -112,7 +112,7 @@ export function HireMePage() {
     },
     onError: (e) => toast.error(e.message),
   });
-  const [connectStripe] = useMutation<{ generateStripeOnboardingLink: { url: string } }>(CONNECT_STRIPE, {
+  const [connectStripe] = useMutation<{ generateStripeOnboardingLink: { url: string; }; }>(CONNECT_STRIPE, {
     onCompleted: (d) => {
       window.location.href = d.generateStripeOnboardingLink.url;
     },
@@ -164,7 +164,7 @@ export function HireMePage() {
     revisions: "2",
   });
 
-  // Populate the form from the loaded profile when entering edit mode
+
   const startEditing = () => {
     setProfileForm({
       displayName: profile?.displayName ?? "",
@@ -204,7 +204,7 @@ export function HireMePage() {
     <div className="min-h-screen bg-gray-50">
       <AdminNav />
       <div className="p-6 max-w-4xl mx-auto">
-        {/* Header */}
+
         <div className="flex items-center justify-between mb-6">
           <div>
             <h1 className="text-2xl font-bold text-gray-900">Hire Me</h1>
@@ -215,7 +215,7 @@ export function HireMePage() {
             </p>
           </div>
           <div className="flex items-center gap-2">
-            {/* Stripe Connect button */}
+
             {profile && !profile.stripeOnboarded && (
               <button
                 onClick={() => connectStripe()}
@@ -237,7 +237,7 @@ export function HireMePage() {
           </div>
         </div>
 
-        {/* Stats */}
+
         <div className="grid grid-cols-4 gap-4 mb-6">
           {[
             { label: "Bookings", value: profile?.totalBookings ?? 0, icon: Briefcase },
@@ -252,17 +252,16 @@ export function HireMePage() {
           ))}
         </div>
 
-        {/* Tabs */}
+
         <div className="flex gap-1 bg-gray-100 p-1 rounded-xl mb-6 w-fit">
           {(["overview", "services", "bookings", "portfolio"] as const).map((tab) => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
               className={`px-4 py-1.5 rounded-lg text-sm font-medium capitalize transition-colors
-                ${
-                  activeTab === tab
-                    ? "bg-white text-gray-900 shadow-sm"
-                    : "text-gray-500 hover:text-gray-700"
+                ${activeTab === tab
+                  ? "bg-white text-gray-900 shadow-sm"
+                  : "text-gray-500 hover:text-gray-700"
                 }`}
             >
               {tab}
@@ -275,7 +274,7 @@ export function HireMePage() {
           ))}
         </div>
 
-        {/* ── Overview ─────────────────────────────────── */}
+
         {activeTab === "overview" && (
           <div className="bg-white rounded-xl border border-gray-100 p-6">
             <div className="flex items-center justify-between mb-4">
@@ -395,7 +394,7 @@ export function HireMePage() {
           </div>
         )}
 
-        {/* ── Services ─────────────────────────────────── */}
+
         {activeTab === "services" && (
           <div className="space-y-4">
             {profile?.services?.map((svc: any) => (
@@ -411,9 +410,8 @@ export function HireMePage() {
                   </p>
                 </div>
                 <span
-                  className={`text-xs px-2 py-0.5 rounded-full ${
-                    svc.isActive ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-500"
-                  }`}
+                  className={`text-xs px-2 py-0.5 rounded-full ${svc.isActive ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-500"
+                    }`}
                 >
                   {svc.isActive ? "Active" : "Inactive"}
                 </span>
@@ -480,7 +478,7 @@ export function HireMePage() {
           </div>
         )}
 
-        {/* ── Bookings ─────────────────────────────────── */}
+
         {activeTab === "bookings" && (
           <div className="space-y-4">
             {pendingBookings.length === 0 ? (
@@ -525,7 +523,7 @@ export function HireMePage() {
           </div>
         )}
 
-        {/* ── Portfolio ────────────────────────────────── */}
+
         {activeTab === "portfolio" && (
           <div className="text-center py-12 text-gray-400">
             <p>

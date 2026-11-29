@@ -11,7 +11,7 @@ export function BuyerLogin() {
   const [error, setError] = useState("");
   const [form, setForm] = useState({ email: "", password: "" });
 
-  const from = (location.state as { from?: string } | null)?.from ?? "/account";
+  const from = (location.state as { from?: string; } | null)?.from ?? "/account";
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;

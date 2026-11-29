@@ -12,7 +12,7 @@ export function PlatformLogin() {
   const [error, setError] = useState("");
   const [form, setForm] = useState({ email: "", password: "" });
 
-  const from = (location.state as { from?: string } | null)?.from ?? "/platform";
+  const from = (location.state as { from?: string; } | null)?.from ?? "/platform";
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
@@ -104,8 +104,8 @@ export function PlatformLogin() {
           </form>
         </div>
 
-        {/* Operator accounts are provisioned, never self-served — so there is
-            deliberately no sign-up link here. */}
+
+
         <p className="text-center text-xs text-ink-500 mt-6">
           Operator accounts are created by an existing operator.
         </p>

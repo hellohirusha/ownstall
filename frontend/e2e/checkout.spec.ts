@@ -10,11 +10,11 @@ import {
   type Store,
 } from "./helpers";
 
-// A stall opens in "pending" and stays invisible until a platform
-// operator approves it — its products are not publicly listed and it
-// cannot take money. That gate shapes this file: everything a shopper
-// does needs an approved stall, so those specs require operator
-// credentials and skip without them. See e2e/README.md.
+
+
+
+
+
 
 async function addFirstProductToCart(page: Page, store: Store, product: Product) {
   await page.goto(`/store?store=${store.subdomain}`);
@@ -23,7 +23,7 @@ async function addFirstProductToCart(page: Page, store: Store, product: Product)
   await expect(page.getByRole("button", { name: /Added to cart/i })).toBeVisible();
 }
 
-// ── The gate itself, which needs no operator ──────────────────
+
 
 test.describe("Unapproved stall", () => {
   let store: Store;
@@ -35,8 +35,8 @@ test.describe("Unapproved stall", () => {
   });
 
   test("its products are not publicly listed", async ({ request }) => {
-    // The product is active. The stall is not approved. Anonymous
-    // traffic must see nothing.
+
+
     const res = await request.post(`${API_URL}/query`, {
       data: {
         query: `query Storefront($tenantId: UUID!) {
@@ -50,7 +50,7 @@ test.describe("Unapproved stall", () => {
     expect(body.errors).toBeUndefined();
     expect(body.data.products).toHaveLength(0);
 
-    // The owner still sees their own draft catalogue.
+
     const owner = await graphql(request, store, `query { products { id status } }`);
     expect(owner.products).toHaveLength(1);
     expect(owner.products[0].status).toBe("active");
@@ -68,13 +68,13 @@ test.describe("Unapproved stall", () => {
     expect(res.status()).toBe(400);
     expect(await res.text()).toContain("not currently accepting orders");
 
-    // The attempt left no order behind.
+
     const data = await graphql(request, store, `query { orders { id } }`);
     expect(data.orders).toHaveLength(0);
   });
 });
 
-// ── Everything a shopper does, on an approved stall ───────────
+
 
 test.describe("Approved stall", () => {
   let admin: string | null = null;
@@ -125,7 +125,7 @@ test.describe("Approved stall", () => {
     await expect(addToCart).toBeEnabled();
     await addToCart.click();
 
-    // The button confirms in place rather than navigating.
+
     await expect(page.getByRole("button", { name: /Added to cart/i })).toBeVisible();
 
     await page.goto("/cart");
@@ -149,8 +149,8 @@ test.describe("Approved stall", () => {
   test("an empty cart offers no way to pay", async ({ page, request }) => {
     const { store } = await openStall(request);
 
-    // Visit the storefront first so /cart can resolve the tenant —
-    // useTenant remembers the subdomain in localStorage.
+
+
     await page.goto(`/store?store=${store.subdomain}`);
     await page.goto("/cart");
 
@@ -165,11 +165,11 @@ test.describe("Approved stall", () => {
     await page.getByPlaceholder("you@example.com").fill("e2e-customer@ownstall.test");
     await page.getByRole("button", { name: /Pay \$.* with Stripe/i }).click();
 
-    // Reaching Stripe's hosted page proves the API priced the cart,
-    // wrote a pending order, and got a session URL back. Completing the
-    // payment would mean driving Stripe's own DOM, and the order only
-    // becomes "paid" once their webhook lands — neither belongs in a
-    // suite that has to pass unattended.
+
+
+
+
+
     await expect(page).toHaveURL(/checkout\.stripe\.com/, { timeout: 30_000 });
   });
 
@@ -194,8 +194,8 @@ test.describe("Approved stall", () => {
     expect(data.orders[0].total).toBeCloseTo(product.price, 2);
   });
 
-  // Isolation is enforced by Postgres row-level security rather than by
-  // the resolvers, so it is worth proving from outside.
+
+
   test("one stall cannot see another's orders", async ({ request }) => {
     const { store: storeA, product: productA } = await openStall(request);
     const storeB = await createStore(request);
