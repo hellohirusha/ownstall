@@ -8,7 +8,6 @@ export interface AuthUser {
   role: string;
 }
 
-// The API exposes auth under /api (not /auth)
 export async function login(email: string, password: string): Promise<AuthUser> {
   const res = await fetch(`${API_URL}/api/login`, {
     method: "POST",

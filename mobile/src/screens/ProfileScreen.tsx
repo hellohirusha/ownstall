@@ -17,7 +17,6 @@ export function ProfileScreen() {
   }, []);
 
   const handleLogout = async () => {
-    // Drop the offline copy too, so the next user cannot read it
     await Promise.all([logout(), cacheClear()]);
     setAuthenticated(false);
   };
