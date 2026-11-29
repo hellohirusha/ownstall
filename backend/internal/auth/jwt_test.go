@@ -43,8 +43,6 @@ func TestGenerateAccessToken_RoundTrip(t *testing.T) {
 	}
 }
 
-// The access token lifetime is the blast radius of a leaked token, so
-// it is asserted rather than left to drift.
 func TestGenerateAccessToken_ExpiresIn15Minutes(t *testing.T) {
 	t.Setenv("JWT_SECRET", testSecret)
 
@@ -80,9 +78,7 @@ func TestGenerateRefreshToken_RoundTrip(t *testing.T) {
 	if claims.Type != string(RefreshToken) {
 		t.Errorf("Type = %q, want %q", claims.Type, RefreshToken)
 	}
-	// A refresh token carries no email or role: it is only ever
-	// exchanged for an access token, and the values would be stale by
-	// the time it is used.
+
 	if claims.Email != "" || claims.Role != "" {
 		t.Errorf("refresh token carries Email=%q Role=%q, want both empty",
 			claims.Email, claims.Role)
@@ -112,7 +108,6 @@ func TestValidateToken_WrongSecret(t *testing.T) {
 		t.Fatalf("GenerateAccessToken: %v", err)
 	}
 
-	// Simulate the token arriving at a service holding a different key.
 	t.Setenv("JWT_SECRET", "a-completely-different-secret")
 
 	if _, err := ValidateToken(token); err == nil {
@@ -144,9 +139,6 @@ func TestValidateToken_Expired(t *testing.T) {
 	}
 }
 
-// A token whose header says alg=none must not be accepted. This is the
-// classic JWT downgrade: strip the signature, claim the algorithm is
-// "none", and the claims are attacker-controlled.
 func TestValidateToken_RejectsAlgNone(t *testing.T) {
 	t.Setenv("JWT_SECRET", testSecret)
 
@@ -182,7 +174,6 @@ func TestValidateToken_Malformed(t *testing.T) {
 		"tampered payload": "",
 	}
 
-	// Build the tampered case from a real token so only the payload differs.
 	real, err := GenerateAccessToken("user-1", "tenant-1", "owner@example.com", "owner")
 	if err != nil {
 		t.Fatalf("GenerateAccessToken: %v", err)
@@ -191,7 +182,7 @@ func TestValidateToken_Malformed(t *testing.T) {
 	if len(parts) != 3 {
 		t.Fatalf("expected 3 JWT segments, got %d", len(parts))
 	}
-	// Swap in a payload claiming a different tenant, keeping the old signature.
+
 	forged := Claims{
 		UserID:   "user-1",
 		TenantID: "victim-tenant",

@@ -9,16 +9,12 @@ import (
 	"time"
 )
 
-// expoPushEndpoint is Expo's hosted push service, which fans out to
-// FCM (Android) and APNs (iOS) for us.
 const expoPushEndpoint = "https://exp.host/--/api/v2/push/send"
 
-// expoBatchLimit is the maximum number of messages Expo accepts per request
 const expoBatchLimit = 100
 
 var pushClient = &http.Client{Timeout: 15 * time.Second}
 
-// Message is a single push notification addressed to one Expo token
 type Message struct {
 	To    string            `json:"to"`
 	Title string            `json:"title"`
@@ -27,7 +23,6 @@ type Message struct {
 	Sound string            `json:"sound"`
 }
 
-// pushTicket is one entry of Expo's response array
 type pushTicket struct {
 	Status  string `json:"status"`
 	ID      string `json:"id"`
@@ -44,10 +39,6 @@ type pushResponse struct {
 	} `json:"errors"`
 }
 
-// SendPushNotification sends a push notification via Expo's push API.
-// This is FREE — Expo handles the delivery to FCM and APNS.
-// Returns the tokens Expo rejected as permanently invalid, so the
-// caller can deactivate them.
 func SendPushNotification(ctx context.Context, tokens []string, title, body string, data map[string]string) ([]string, error) {
 	if len(tokens) == 0 {
 		return nil, nil
@@ -55,7 +46,6 @@ func SendPushNotification(ctx context.Context, tokens []string, title, body stri
 
 	var invalid []string
 
-	// Expo caps each request at 100 messages
 	for start := 0; start < len(tokens); start += expoBatchLimit {
 		end := start + expoBatchLimit
 		if end > len(tokens) {
@@ -110,7 +100,7 @@ func sendBatch(ctx context.Context, messages []Message, tokens []string) ([]stri
 
 	var result pushResponse
 	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		// Delivery was accepted; we just cannot read the receipts
+
 		fmt.Printf("WARNING: failed to decode expo push response: %v\n", err)
 		return nil, nil
 	}
@@ -119,8 +109,6 @@ func sendBatch(ctx context.Context, messages []Message, tokens []string) ([]stri
 		return nil, fmt.Errorf("expo push error: %s", result.Errors[0].Message)
 	}
 
-	// Expo reports per-message failures in the ticket array rather than
-	// the HTTP status — a token the user uninstalled shows up here
 	var invalid []string
 	for i, ticket := range result.Data {
 		if ticket.Status != "error" {

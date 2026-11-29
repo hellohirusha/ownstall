@@ -14,8 +14,6 @@ type ProductService struct {
 	DB *pgxpool.Pool
 }
 
-// setTenantContext sets the RLS context variable so Postgres
-// enforces tenant isolation on every query
 func (s *ProductService) setTenantContext(ctx context.Context, tenantID string) error {
 	_, err := s.DB.Exec(ctx,
 		"SELECT set_config('app.current_tenant_id', $1, true)",
@@ -24,8 +22,6 @@ func (s *ProductService) setTenantContext(ctx context.Context, tenantID string) 
 	return err
 }
 
-// ListProducts returns all active products for a tenant with their
-// primary image. Variants are loaded separately to avoid N+1 queries.
 func (s *ProductService) ListProducts(ctx context.Context, tenantID string, status string) ([]*models.Product, error) {
 	if err := s.setTenantContext(ctx, tenantID); err != nil {
 		return nil, fmt.Errorf("failed to set tenant context: %w", err)
@@ -36,7 +32,6 @@ func (s *ProductService) ListProducts(ctx context.Context, tenantID string, stat
             p.id, p.tenant_id, p.category_id, p.name, p.slug,
             p.description, p.short_desc, p.base_price, p.compare_price,
             p.status, p.is_featured, p.tags, p.created_at, p.updated_at,
-            -- Get primary image URL (position = 0) in the same query
             (SELECT url FROM product_images
              WHERE product_id = p.id AND position = 0
              LIMIT 1) AS primary_image_url
@@ -74,7 +69,6 @@ func (s *ProductService) ListProducts(ctx context.Context, tenantID string, stat
 			return nil, err
 		}
 
-		// Add primary image as a single-item slice
 		if primaryImageURL != nil {
 			p.Images = []models.ProductImage{{URL: *primaryImageURL, Position: 0}}
 		}
@@ -86,7 +80,6 @@ func (s *ProductService) ListProducts(ctx context.Context, tenantID string, stat
 		return products, nil
 	}
 
-	// Batch-load variants so listings can show stock state without N+1 queries
 	index := make(map[string]*models.Product, len(products))
 	ids := make([]string, 0, len(products))
 	for _, p := range products {
@@ -128,7 +121,6 @@ func (s *ProductService) ListProducts(ctx context.Context, tenantID string, stat
 	return products, nil
 }
 
-// GetProduct fetches a single product with all images and variants
 func (s *ProductService) GetProduct(ctx context.Context, tenantID, productID string) (*models.Product, error) {
 	if err := s.setTenantContext(ctx, tenantID); err != nil {
 		return nil, err
@@ -151,7 +143,6 @@ func (s *ProductService) GetProduct(ctx context.Context, tenantID, productID str
 		return nil, fmt.Errorf("product not found: %w", err)
 	}
 
-	// Load images
 	imageRows, err := s.DB.Query(ctx, `
         SELECT id, product_id, url, alt_text, position, width, height, created_at
         FROM product_images
@@ -174,7 +165,6 @@ func (s *ProductService) GetProduct(ctx context.Context, tenantID, productID str
 		p.Images = append(p.Images, img)
 	}
 
-	// Load variants
 	variantRows, err := s.DB.Query(ctx, `
         SELECT id, product_id, sku, title,
                option1_name, option1_value, option2_name, option2_value,
@@ -207,8 +197,6 @@ func (s *ProductService) GetProduct(ctx context.Context, tenantID, productID str
 	return &p, nil
 }
 
-// GetProductBySlug returns a product (with images and variants) by its
-// URL slug — used by the public storefront product page
 func (s *ProductService) GetProductBySlug(ctx context.Context, tenantID, slug string) (*models.Product, error) {
 	if err := s.setTenantContext(ctx, tenantID); err != nil {
 		return nil, err
@@ -226,7 +214,6 @@ func (s *ProductService) GetProductBySlug(ctx context.Context, tenantID, slug st
 	return s.GetProduct(ctx, tenantID, productID)
 }
 
-// PublishProduct sets a product's status to active so it shows on the storefront
 func (s *ProductService) PublishProduct(ctx context.Context, tenantID, productID string) (*models.Product, error) {
 	if err := s.setTenantContext(ctx, tenantID); err != nil {
 		return nil, err
@@ -246,7 +233,6 @@ func (s *ProductService) PublishProduct(ctx context.Context, tenantID, productID
 	return s.GetProduct(ctx, tenantID, productID)
 }
 
-// CreateProduct inserts a new product + default variant in a transaction
 type CreateProductInput struct {
 	TenantID     string
 	Name         string
@@ -261,11 +247,8 @@ func (s *ProductService) CreateProduct(ctx context.Context, input CreateProductI
 		return nil, err
 	}
 
-	// Generate URL-safe slug from name
 	slug := slugify(input.Name)
 
-	// tags is NOT NULL in the schema; coalesce nil to an empty array so an
-	// omitted tags field stores '{}' instead of a NULL that violates the constraint
 	if input.Tags == nil {
 		input.Tags = []string{}
 	}
@@ -274,7 +257,7 @@ func (s *ProductService) CreateProduct(ctx context.Context, input CreateProductI
 	if err != nil {
 		return nil, err
 	}
-	// Rollback is a no-op after a successful commit
+
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	var productID string
@@ -290,7 +273,6 @@ func (s *ProductService) CreateProduct(ctx context.Context, input CreateProductI
 		return nil, fmt.Errorf("failed to create product: %w", err)
 	}
 
-	// Create a default variant so the product is immediately purchasable
 	sku := fmt.Sprintf("%s-default", strings.ToUpper(slug[:min(8, len(slug))]))
 	_, err = tx.Exec(ctx, `
         INSERT INTO product_variants
@@ -308,11 +290,10 @@ func (s *ProductService) CreateProduct(ctx context.Context, input CreateProductI
 	return s.GetProduct(ctx, input.TenantID, productID)
 }
 
-// slugify converts "My Cool Product!" to "my-cool-product"
 func slugify(s string) string {
 	s = strings.ToLower(s)
 	s = strings.ReplaceAll(s, " ", "-")
-	// Remove non-alphanumeric except dashes
+
 	var result strings.Builder
 	for _, r := range s {
 		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' {

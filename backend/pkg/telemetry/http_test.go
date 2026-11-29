@@ -6,8 +6,6 @@ import (
 	"testing"
 )
 
-// ClientIP is the key the per-IP rate limiter counts against, so which
-// header wins decides whose budget a request spends.
 func TestClientIP(t *testing.T) {
 	cases := []struct {
 		name       string
@@ -21,8 +19,7 @@ func TestClientIP(t *testing.T) {
 			want:       "203.0.113.7",
 		},
 		{
-			// Railway sits in front of the API, so the socket address is
-			// the proxy and the left-most forwarded entry is the client.
+
 			name:       "x-forwarded-for takes the left-most entry",
 			remoteAddr: "10.0.0.1:443",
 			headers:    map[string]string{"X-Forwarded-For": "203.0.113.7, 70.41.3.18, 10.0.0.1"},
@@ -58,8 +55,7 @@ func TestClientIP(t *testing.T) {
 			want:       "2001:db8::1",
 		},
 		{
-			// SplitHostPort fails without a port; returning the raw value
-			// still yields a stable rate-limit key.
+
 			name:       "address without a port is returned as-is",
 			remoteAddr: "203.0.113.7",
 			want:       "203.0.113.7",
@@ -81,9 +77,6 @@ func TestClientIP(t *testing.T) {
 	}
 }
 
-// The wrapper records the status for metrics and logging. A handler
-// that writes a body without calling WriteHeader has implicitly sent
-// 200, and the wrapper must report that rather than a zero status.
 func TestWrapWriter_DefaultsTo200(t *testing.T) {
 	rec := httptest.NewRecorder()
 	rw := wrapWriter(rec)
@@ -114,8 +107,6 @@ func TestWrapWriter_RecordsExplicitStatus(t *testing.T) {
 	}
 }
 
-// net/http logs "superfluous WriteHeader" and ignores the second call,
-// so the recorded status must stay on the first one written.
 func TestWrapWriter_IgnoresSecondWriteHeader(t *testing.T) {
 	rec := httptest.NewRecorder()
 	rw := wrapWriter(rec)

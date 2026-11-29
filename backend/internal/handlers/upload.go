@@ -13,17 +13,14 @@ type UploadHandler struct {
 	Storage *storage.CloudinaryService
 }
 
-// UploadProductImage handles multipart form uploads
-// POST /api/upload/product-image
 func (h *UploadHandler) UploadProductImage(w http.ResponseWriter, r *http.Request) {
-	// Get tenant from JWT context (set by AuthRequired middleware)
+
 	tenantID := appMiddleware.GetTenantID(r.Context())
 	if tenantID == "" {
 		http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
 		return
 	}
 
-	// Parse multipart form (max 10MB per image)
 	if err := r.ParseMultipartForm(10 << 20); err != nil {
 		http.Error(w, `{"error":"file too large — max 10MB"}`, http.StatusBadRequest)
 		return
@@ -36,7 +33,6 @@ func (h *UploadHandler) UploadProductImage(w http.ResponseWriter, r *http.Reques
 	}
 	defer func() { _ = file.Close() }()
 
-	// Upload to Cloudinary in the tenant's folder
 	folder := fmt.Sprintf("ownstall/products/%s", tenantID)
 	result, err := h.Storage.UploadImage(r.Context(), file, folder)
 	if err != nil {
@@ -52,8 +48,6 @@ func (h *UploadHandler) UploadProductImage(w http.ResponseWriter, r *http.Reques
 	})
 }
 
-// GetPresignedURL returns upload credentials for direct browser-to-Cloudinary upload
-// GET /api/upload/presigned?folder=products
 func (h *UploadHandler) GetPresignedURL(w http.ResponseWriter, r *http.Request) {
 	tenantID := appMiddleware.GetTenantID(r.Context())
 	folder := fmt.Sprintf("ownstall/products/%s", tenantID)

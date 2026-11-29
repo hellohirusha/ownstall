@@ -13,15 +13,10 @@ import (
 	"github.com/stripe/stripe-go/v76/transfer"
 )
 
-// StripeConnectService handles marketplace payments:
-// creators onboard Stripe Express accounts, clients pay the platform,
-// and funds are transferred to the creator when the booking completes.
 type StripeConnectService struct {
 	DB *pgxpool.Pool
 }
 
-// CreateConnectedAccount creates a Stripe Express account for a creator
-// Returns the account ID to store on the creator_profiles table
 func (s *StripeConnectService) CreateConnectedAccount(ctx context.Context,
 	email string,
 ) (string, error) {
@@ -44,8 +39,6 @@ func (s *StripeConnectService) CreateConnectedAccount(ctx context.Context,
 	return acct.ID, nil
 }
 
-// GenerateOnboardingLink creates a URL that takes the creator through
-// Stripe's hosted onboarding flow (they add bank details, verify identity)
 func (s *StripeConnectService) GenerateOnboardingLink(ctx context.Context,
 	stripeAccountID, profileID string,
 ) (string, error) {
@@ -66,8 +59,6 @@ func (s *StripeConnectService) GenerateOnboardingLink(ctx context.Context,
 	return link.URL, nil
 }
 
-// CreateBookingPayment creates a PaymentIntent with funds held on the platform
-// (funds are NOT transferred to creator yet — that happens on completion)
 func (s *StripeConnectService) CreateBookingPayment(ctx context.Context,
 	bookingID string,
 	amountUSD float64,
@@ -76,17 +67,15 @@ func (s *StripeConnectService) CreateBookingPayment(ctx context.Context,
 ) (string, string, error) {
 	stripe.Key = os.Getenv("STRIPE_SECRET_KEY")
 
-	// Platform fee: 10% of booking value
 	platformFeePercent := 0.10
-	platformFeeAmount := int64(amountUSD * platformFeePercent * 100) // cents
+	platformFeeAmount := int64(amountUSD * platformFeePercent * 100)
 
-	totalAmount := int64(amountUSD * 100) // cents
+	totalAmount := int64(amountUSD * 100)
 
 	params := &stripe.PaymentIntentParams{
 		Amount:   stripe.Int64(totalAmount),
 		Currency: stripe.String("usd"),
-		// Charge lands on the platform account — the creator's share is
-		// transferred manually when the client approves delivery
+
 		CaptureMethod: stripe.String(string(stripe.PaymentIntentCaptureMethodAutomatic)),
 		Metadata: map[string]string{
 			"booking_id":          bookingID,
@@ -104,12 +93,9 @@ func (s *StripeConnectService) CreateBookingPayment(ctx context.Context,
 	return pi.ID, pi.ClientSecret, nil
 }
 
-// ReleaseEscrow transfers funds from platform to creator when booking completes
-// Called when client marks booking as "completed"
 func (s *StripeConnectService) ReleaseEscrow(ctx context.Context, bookingID string) error {
 	stripe.Key = os.Getenv("STRIPE_SECRET_KEY")
 
-	// Load booking details
 	var booking struct {
 		AgreedPrice           float64
 		PlatformFee           float64
@@ -144,8 +130,6 @@ func (s *StripeConnectService) ReleaseEscrow(ctx context.Context, bookingID stri
 		return fmt.Errorf("booking has no payment to release")
 	}
 
-	// A transfer's source must be the underlying charge, not the
-	// PaymentIntent — and the payment must actually have succeeded
 	pi, err := paymentintent.Get(booking.StripePaymentIntentID, nil)
 	if err != nil {
 		return fmt.Errorf("failed to load payment intent: %w", err)
@@ -157,8 +141,7 @@ func (s *StripeConnectService) ReleaseEscrow(ctx context.Context, bookingID stri
 		return fmt.Errorf("payment intent has no charge to transfer from")
 	}
 
-	// Transfer creator's share to their Stripe account
-	payoutAmount := int64(booking.CreatorPayout * 100) // cents
+	payoutAmount := int64(booking.CreatorPayout * 100)
 
 	t, err := transfer.New(&stripe.TransferParams{
 		Amount:            stripe.Int64(payoutAmount),
@@ -173,7 +156,6 @@ func (s *StripeConnectService) ReleaseEscrow(ctx context.Context, bookingID stri
 		return fmt.Errorf("transfer failed: %w", err)
 	}
 
-	// Update booking with transfer ID and mark payment released
 	_, err = s.DB.Exec(ctx, `
         UPDATE bookings
         SET stripe_transfer_id = $1,

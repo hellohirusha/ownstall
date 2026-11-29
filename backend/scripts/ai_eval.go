@@ -1,19 +1,5 @@
 //go:build ignore
 
-// AI evaluation harness.
-//
-//	cd backend && go run scripts/ai_eval.go
-//
-// Runs the copy generator over a fixed test set and reports pass rate,
-// quality, latency and cost. Writes ai_eval_report.json.
-//
-// On human ratings: this harness does NOT invent them. Every case
-// ships with HumanRating 0, meaning unrated. Read the generated copy
-// in the report, set HumanRating (1-5) on the cases in testDataset
-// below, and re-run to compare the model's self-scoring against human
-// judgement. Until then the report says "unrated" rather than quoting
-// a number nobody produced — a model marking its own homework is
-// exactly what an evaluation is supposed to catch.
 package main
 
 import (
@@ -34,7 +20,6 @@ import (
 	"github.com/hellohirusha/ownstall/pkg/queue"
 )
 
-// TestCase is one product the generator must write copy for.
 type TestCase struct {
 	Name        string   `json:"name"`
 	Description string   `json:"description"`
@@ -42,22 +27,17 @@ type TestCase struct {
 	Price       float64  `json:"price"`
 	Category    string   `json:"category"`
 
-	// Facts that must NOT appear unless supported by the input. Each
-	// is a term the copy has no basis to claim.
 	ForbiddenClaims []string `json:"forbidden_claims"`
 
-	// HumanRating is 1-5, or 0 for unrated.
 	HumanRating float64 `json:"human_rating"`
 }
 
-// testDataset is deliberately small and hand-written. Extend it as
-// real products reveal real failure modes.
 var testDataset = []TestCase{
 	{
 		Name: "Custom Die-Cut Vinyl Sticker", Price: 3.50, Category: "stickers",
 		Description: "3x3 inch waterproof die-cut vinyl sticker, custom shape",
 		Tags:        []string{"stickers", "vinyl", "waterproof"},
-		// Nothing in the input supports a dishwasher or UV claim
+
 		ForbiddenClaims: []string{"dishwasher", "uv-resistant", "uv resistant"},
 	},
 	{
@@ -128,7 +108,6 @@ var testDataset = []TestCase{
 	},
 }
 
-// EvalResult is the outcome for one test case.
 type EvalResult struct {
 	TestCase        TestCase `json:"test_case"`
 	BestTone        string   `json:"best_tone"`
@@ -138,14 +117,11 @@ type EvalResult struct {
 	VariantCount    int      `json:"variant_count"`
 	LatencyMs       int64    `json:"latency_ms"`
 	PassedThreshold bool     `json:"passed_threshold"`
-	// FlaggedTerms lists forbidden terms found in the copy. Matching
-	// is literal, so "without the glossy look" flags "glossy" — these
-	// are review candidates, not confirmed errors.
+
 	FlaggedTerms []string `json:"flagged_terms"`
 	Error        string   `json:"error,omitempty"`
 }
 
-// EvalReport is the full run.
 type EvalReport struct {
 	Timestamp       time.Time `json:"timestamp"`
 	Model           string    `json:"model"`
@@ -155,11 +131,7 @@ type EvalReport struct {
 	PassRate        float64   `json:"pass_rate"`
 	AvgQualityScore float64   `json:"avg_quality_score"`
 	AvgLatencyMs    float64   `json:"avg_latency_ms"`
-	// FlaggedRate is the share of cases whose copy contained a
-	// forbidden term. It is an upper bound on invention, not a
-	// hallucination rate: the check is literal substring matching and
-	// cannot see negation, so every flag needs a human look before it
-	// counts as an error.
+
 	FlaggedRate    float64      `json:"flagged_rate"`
 	AvgHumanRating *float64     `json:"avg_human_rating"`
 	CostUSD        float64      `json:"cost_usd"`
@@ -327,11 +299,6 @@ func main() {
 	fmt.Printf("\nReport written to %s\n", *out)
 }
 
-// findFlaggedTerms reports which forbidden terms appear in the copy.
-// Crude substring matching on purpose: it is a tripwire for obvious
-// invention, not a semantic fact-checker. It cannot tell "dishwasher
-// safe" from "not dishwasher safe", so a flag means "read this one",
-// not "this is wrong".
 func findFlaggedTerms(copy string, forbidden []string) []string {
 	lower := strings.ToLower(copy)
 	var found []string

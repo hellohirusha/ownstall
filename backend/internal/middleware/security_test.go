@@ -24,7 +24,7 @@ func TestSecurityHeaders_AlwaysSet(t *testing.T) {
 		"X-Content-Type-Options": "nosniff",
 		"X-Frame-Options":        "DENY",
 		"Referrer-Policy":        "strict-origin-when-cross-origin",
-		// Authenticated per-tenant JSON must never sit in a shared cache.
+
 		"Cache-Control": "no-store",
 	}
 	for header, expected := range want {
@@ -48,8 +48,7 @@ func TestSecurityHeaders_HSTSOnlyOverTLS(t *testing.T) {
 		wantHSTS bool
 	}{
 		{
-			// Sent over plaintext it is ignored by browsers anyway, and
-			// would break local http development if one leaked through.
+
 			name:     "plain http",
 			setup:    func(*http.Request) {},
 			wantHSTS: false,
@@ -60,8 +59,7 @@ func TestSecurityHeaders_HSTSOnlyOverTLS(t *testing.T) {
 			wantHSTS: true,
 		},
 		{
-			// Railway terminates TLS at the edge, so the origin sees http
-			// and only this header proves the client leg was encrypted.
+
 			name:     "behind a TLS-terminating proxy",
 			setup:    func(r *http.Request) { r.Header.Set("X-Forwarded-Proto", "https") },
 			wantHSTS: true,
@@ -133,8 +131,6 @@ func TestRequestSanitizer_AllowsNormalRequest(t *testing.T) {
 	}
 }
 
-// A NUL byte is never legitimate in a path or query and is a classic
-// way to confuse downstream string handling.
 func TestRequestSanitizer_RejectsNullBytes(t *testing.T) {
 	cases := []struct {
 		name   string

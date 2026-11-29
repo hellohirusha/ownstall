@@ -42,7 +42,6 @@ func NewRedisLimiter(client *redis.Client, scope string) Limiter {
 	return &redisLimiter{client: client, scope: scope}
 }
 
-// All processes using the same Groq organization must share scope and Redis.
 func (l *redisLimiter) prefix(model string) string {
 	sum := sha256.Sum256([]byte(l.scope + "\x00" + model))
 	return fmt.Sprintf("ownstall:ai:{%x}", sum[:16])
@@ -80,7 +79,6 @@ redis.call("HINCRBY", KEYS[1], "t", tokens)
 redis.call("HINCRBY", KEYS[2], "r", 1)
 redis.call("HINCRBY", KEYS[2], "t", tokens)
 
--- Retain completed windows briefly for late usage reconciliation.
 redis.call("PEXPIRE", KEYS[1], minuteWait + 60000)
 redis.call("PEXPIRE", KEYS[2], dayWait + 60000)
 
@@ -174,8 +172,7 @@ func (l *redisLimiter) Reserve(
 }
 
 func (r *redisReservation) Reconcile(ctx context.Context, used int) error {
-	// Missing usage is ambiguous. Keep the reservation rather than
-	// assuming the failed attempt used no tokens.
+
 	if used <= 0 {
 		return nil
 	}

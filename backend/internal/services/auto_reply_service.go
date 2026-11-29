@@ -10,36 +10,26 @@ import (
 	"github.com/hellohirusha/ownstall/pkg/ai"
 )
 
-// AutoReplyService drafts support replies with an LLM and, when the
-// model is confident enough, sends them without human review.
 type AutoReplyService struct {
 	DB            *pgxpool.Pool
 	AI            *ai.Client
 	TicketService *TicketService
 }
 
-// AutoReplyConfig controls how aggressively drafting and auto-sending run.
 type AutoReplyConfig struct {
-	// AutoSendAboveThreshold sends a draft unreviewed at or above this
-	// confidence. Zero disables auto-sending entirely (draft only).
 	AutoSendAboveThreshold float64
-	// MaxDraftsPerDay caps spend and blast radius if the model starts
-	// producing nonsense.
+
 	MaxDraftsPerDay int
-	// BatchSize is how many tickets one scheduler pass will draft.
+
 	BatchSize int
 }
 
-// DefaultAutoReplyConfig requires staff review of every draft.
 var DefaultAutoReplyConfig = AutoReplyConfig{
 	AutoSendAboveThreshold: 0,
 	MaxDraftsPerDay:        200,
 	BatchSize:              5,
 }
 
-// GenerateDraft writes an AI draft onto a ticket and, if it clears the
-// auto-send threshold and needs no escalation, posts it and resolves
-// the ticket.
 func (s *AutoReplyService) GenerateDraft(
 	ctx context.Context, tenantID, ticketID string, config AutoReplyConfig,
 ) error {
@@ -63,7 +53,7 @@ func (s *AutoReplyService) GenerateDraft(
 	var conversation strings.Builder
 	for _, msg := range ticket.Messages {
 		if msg.IsInternal {
-			continue // internal notes are staff-only and must not leak into a reply
+			continue
 		}
 		speaker := "Customer"
 		if msg.AuthorType != "customer" {
@@ -130,8 +120,6 @@ Respond with JSON only:
 		return fmt.Errorf("auto-send failed: %w", err)
 	}
 
-	// High confidence and no escalation means the question is answered;
-	// a customer reply reopens the ticket through the inbound handler.
 	if err := s.TicketService.UpdateTicketStatus(ctx, tenantID, ticketID, "", "resolved"); err != nil {
 		fmt.Printf("auto_reply: failed to resolve ticket %s: %v\n", ticketID, err)
 	}
@@ -142,9 +130,6 @@ Respond with JSON only:
 	return nil
 }
 
-// buildSystemPrompt grounds the model in the store's own canned
-// responses, so answers come from the tenant's stated policies rather
-// than the model's assumptions about how a shop works.
 func (s *AutoReplyService) buildSystemPrompt(ctx context.Context, tenantID string) (string, error) {
 	var storeName string
 	if err := s.DB.QueryRow(ctx,
@@ -195,12 +180,6 @@ Rules:
 - Close with an offer to help further.`, storeName, kb), nil
 }
 
-// sendAIReply posts the reply into the ticket thread.
-//
-// It writes the message directly rather than calling ReplyToTicket:
-// that path resolves a staff author from the users table, and an
-// automated reply has no user behind it. author_type 'ai' keeps the
-// provenance visible in the thread and in any later audit.
 func (s *AutoReplyService) sendAIReply(
 	ctx context.Context, tenantID, ticketID, body string, confidence float64,
 ) error {
@@ -208,8 +187,6 @@ func (s *AutoReplyService) sendAIReply(
 		return fmt.Errorf("failed to set tenant context: %w", err)
 	}
 
-	// Disclosed to the customer: an unmarked machine reply is the kind
-	// of thing that costs more trust than it saves time.
 	signed := fmt.Sprintf("%s\n\n— Sent automatically by our AI assistant (%.0f%% confidence). Reply to this message to reach a human.",
 		strings.TrimSpace(body), confidence*100)
 
@@ -217,7 +194,7 @@ func (s *AutoReplyService) sendAIReply(
 	if err != nil {
 		return err
 	}
-	// Rollback is a no-op after a successful commit
+
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	if _, err := tx.Exec(ctx, `
@@ -228,7 +205,6 @@ func (s *AutoReplyService) sendAIReply(
 		return fmt.Errorf("failed to insert AI reply: %w", err)
 	}
 
-	// An auto-sent reply is a first response for SLA purposes
 	if _, err := tx.Exec(ctx, `
         UPDATE tickets
         SET first_response_at = NOW()
@@ -237,7 +213,6 @@ func (s *AutoReplyService) sendAIReply(
 		return fmt.Errorf("failed to record first response: %w", err)
 	}
 
-	// user_id stays NULL — no human performed this action
 	if _, err := tx.Exec(ctx, `
         INSERT INTO ticket_events (ticket_id, event_type, metadata)
         VALUES ($1, 'replied', $2)
@@ -248,8 +223,6 @@ func (s *AutoReplyService) sendAIReply(
 	return tx.Commit(ctx)
 }
 
-// ProcessNewTickets drafts replies for recent open tickets that do not
-// have one yet, and reports how many were drafted.
 func (s *AutoReplyService) ProcessNewTickets(ctx context.Context, config AutoReplyConfig) (int, error) {
 	if !s.AI.Enabled() {
 		return 0, nil
@@ -273,8 +246,6 @@ func (s *AutoReplyService) ProcessNewTickets(ctx context.Context, config AutoRep
 		batch = DefaultAutoReplyConfig.BatchSize
 	}
 
-	// Only recent tickets: drafting a reply to a day-old conversation
-	// that a human has already handled is worse than useless.
 	rows, err := s.DB.Query(ctx, `
         SELECT id, tenant_id FROM tickets
         WHERE status = 'open'
@@ -302,9 +273,6 @@ func (s *AutoReplyService) ProcessNewTickets(ctx context.Context, config AutoRep
 		return 0, fmt.Errorf("failed to read tickets: %w", err)
 	}
 
-	// Sequential, not one goroutine per ticket: the free provider tier
-	// allows ~30 requests/minute, and a burst here would 429 the copy
-	// generator running alongside it.
 	drafted := 0
 	var firstFailure error
 	for _, t := range targets {
@@ -332,8 +300,6 @@ func shouldSendDraft(draft supportDraft, config AutoReplyConfig) bool {
 		config.AutoSendAboveThreshold <= 1 && draft.Confidence >= config.AutoSendAboveThreshold
 }
 
-// CountTicketsMissingDraft reports how many open tickets have no AI
-// draft — shown on the AI dashboard.
 func (s *AutoReplyService) CountTicketsMissingDraft(ctx context.Context, tenantID string) (int, error) {
 	var count int
 	err := s.DB.QueryRow(ctx, `

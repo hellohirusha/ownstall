@@ -15,8 +15,6 @@ type EmailService struct {
 	Queue *queue.Client
 }
 
-// SeedSystemTemplates creates the default email templates for a new tenant.
-// Called when a tenant signs up.
 func (s *EmailService) SeedSystemTemplates(ctx context.Context, tenantID string) error {
 	templates := []struct {
 		Name        string
@@ -76,7 +74,6 @@ func (s *EmailService) SeedSystemTemplates(ctx context.Context, tenantID string)
 	return nil
 }
 
-// SendTransactional sends a single transactional email immediately
 func (s *EmailService) SendTransactional(ctx context.Context,
 	tenantID, templateSlug, toEmail, toName string,
 	variables map[string]string,
@@ -87,7 +84,6 @@ func (s *EmailService) SendTransactional(ctx context.Context,
 		o(options)
 	}
 
-	// Look up template ID
 	var templateID string
 	err := s.DB.QueryRow(ctx, `
         SELECT id FROM email_templates
@@ -97,11 +93,9 @@ func (s *EmailService) SendTransactional(ctx context.Context,
 		return fmt.Errorf("template '%s' not found for tenant %s: %w", templateSlug, tenantID, err)
 	}
 
-	// Look up template subject for logging
 	var subject string
 	_ = s.DB.QueryRow(ctx, "SELECT subject FROM email_templates WHERE id = $1", templateID).Scan(&subject)
 
-	// Create email log entry
 	var logID string
 	if err := s.DB.QueryRow(ctx, `
         INSERT INTO email_logs
@@ -112,7 +106,6 @@ func (s *EmailService) SendTransactional(ctx context.Context,
 		fmt.Printf("WARNING: failed to create email log: %v\n", err)
 	}
 
-	// Publish job to queue
 	return s.Queue.Publish(ctx, queue.QueueEmail, queue.EmailJobPayload{
 		TenantID:   tenantID,
 		TemplateID: templateID,
@@ -124,9 +117,8 @@ func (s *EmailService) SendTransactional(ctx context.Context,
 	})
 }
 
-// SendOrderConfirmation is a convenience wrapper for the most common email
 func (s *EmailService) SendOrderConfirmation(ctx context.Context, tenantID, orderID string) error {
-	// Load order details
+
 	var order struct {
 		CustomerEmail string
 		CustomerName  string
@@ -143,7 +135,6 @@ func (s *EmailService) SendOrderConfirmation(ctx context.Context, tenantID, orde
 		return fmt.Errorf("order %s not found: %w", orderID, err)
 	}
 
-	// Load tenant name for email branding
 	var storeName string
 	_ = s.DB.QueryRow(ctx, "SELECT name FROM tenants WHERE id = $1", tenantID).Scan(&storeName)
 
@@ -159,10 +150,6 @@ func (s *EmailService) SendOrderConfirmation(ctx context.Context, tenantID, orde
 		WithOrderID(orderID),
 	)
 }
-
-// ─────────────────────────────────────────────────────────────
-// System email HTML bodies
-// ─────────────────────────────────────────────────────────────
 
 const orderConfirmationHTML = `
 <h1 style="font-size:24px;font-weight:700;color:#111;margin:0 0 8px;">

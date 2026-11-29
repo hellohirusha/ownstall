@@ -5,7 +5,6 @@ import (
 	"github.com/hellohirusha/ownstall/internal/services"
 )
 
-// ticketToGraphQL maps a service-layer ticket onto the generated GraphQL type.
 func ticketToGraphQL(t *services.Ticket) *model.Ticket {
 	out := &model.Ticket{
 		ID:                 parseUUID(t.ID),
@@ -39,7 +38,6 @@ func ticketToGraphQL(t *services.Ticket) *model.Ticket {
 	return out
 }
 
-// ticketMessageToGraphQL maps a service-layer message onto the generated GraphQL type.
 func ticketMessageToGraphQL(m *services.Message) *model.TicketMessage {
 	return &model.TicketMessage{
 		ID:          parseUUID(m.ID),

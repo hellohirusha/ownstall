@@ -7,13 +7,10 @@ import (
 	"github.com/hellohirusha/ownstall/graph/model"
 )
 
-// productionQueueColumns is the shared SELECT list for queue items.
 const productionQueueColumns = `
     id, status, priority, machine_id, notes,
     estimated_completion_at, queued_at, shipped_at`
 
-// scanProductionQueueItem maps one row (selected with productionQueueColumns)
-// onto the generated GraphQL type. The order is loaded by the field resolver.
 func scanProductionQueueItem(row interface{ Scan(dest ...any) error }) (*model.ProductionQueueItem, error) {
 	var item model.ProductionQueueItem
 	var id string
@@ -27,7 +24,6 @@ func scanProductionQueueItem(row interface{ Scan(dest ...any) error }) (*model.P
 	return &item, nil
 }
 
-// loadOrder fetches one tenant-owned order with its line items.
 func (r *Resolver) loadOrder(ctx context.Context, tenantID, orderID string) (*model.Order, error) {
 	var o model.Order
 	var id string
@@ -71,7 +67,6 @@ func (r *Resolver) loadOrder(ctx context.Context, tenantID, orderID string) (*mo
 	return &o, nil
 }
 
-// fetchProductionQueueItem loads a single tenant-owned queue item.
 func (r *Resolver) fetchProductionQueueItem(ctx context.Context, tenantID, queueID string) (*model.ProductionQueueItem, error) {
 	row := r.DB.QueryRow(ctx,
 		"SELECT "+productionQueueColumns+` FROM production_queue

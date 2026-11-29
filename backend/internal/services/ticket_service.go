@@ -15,8 +15,6 @@ type TicketService struct {
 	DB *pgxpool.Pool
 }
 
-// setTenantContext sets the RLS context variable so Postgres
-// enforces tenant isolation on every query
 func (s *TicketService) setTenantContext(ctx context.Context, tenantID string) error {
 	_, err := s.DB.Exec(ctx,
 		"SELECT set_config('app.current_tenant_id', $1, true)",
@@ -25,8 +23,6 @@ func (s *TicketService) setTenantContext(ctx context.Context, tenantID string) e
 	return err
 }
 
-// ListTickets returns tickets for a tenant, filtered by status and priority.
-// Ordered by: urgent first, then by SLA breach risk, then by creation time.
 func (s *TicketService) ListTickets(ctx context.Context, tenantID string, opts ListTicketsOptions) ([]*Ticket, error) {
 	if err := s.setTenantContext(ctx, tenantID); err != nil {
 		return nil, fmt.Errorf("failed to set tenant context: %w", err)
@@ -49,12 +45,10 @@ func (s *TicketService) ListTickets(ctx context.Context, tenantID string, opts L
             t.ai_draft_confidence,
             t.created_at,
             t.updated_at,
-            -- Latest message preview (for inbox list)
             (SELECT SUBSTRING(body, 1, 120)
              FROM ticket_messages tm
              WHERE tm.ticket_id = t.id AND tm.is_internal = false
              ORDER BY tm.created_at DESC LIMIT 1) as latest_message,
-            -- Unread count (messages from customer after last staff reply)
             (SELECT COUNT(*)
              FROM ticket_messages tm
              WHERE tm.ticket_id = t.id
@@ -65,7 +59,6 @@ func (s *TicketService) ListTickets(ctx context.Context, tenantID string, opts L
                    '1970-01-01'
                )
             ) as unread_count,
-            -- Assignee name
             COALESCE(u.first_name || ' ' || u.last_name, '') as assignee_name
         FROM tickets t
         LEFT JOIN users u ON u.id = t.assignee_id
@@ -99,7 +92,6 @@ func (s *TicketService) ListTickets(ctx context.Context, tenantID string, opts L
 		argNum++
 	}
 
-	// Sort: urgent/high priority first, then SLA at risk, then newest
 	query += `
         ORDER BY
             CASE t.priority
@@ -148,7 +140,6 @@ func (s *TicketService) ListTickets(ctx context.Context, tenantID string, opts L
 		t.UnreadCount = unreadCount
 		t.AssigneeName = assigneeName
 
-		// Calculate SLA status
 		t.SLAStatus = calculateSLAStatus(t.SLAFirstResponseAt, t.FirstResponseAt)
 
 		tickets = append(tickets, &t)
@@ -157,7 +148,6 @@ func (s *TicketService) ListTickets(ctx context.Context, tenantID string, opts L
 	return tickets, nil
 }
 
-// GetTicketWithMessages returns a ticket and all its messages
 func (s *TicketService) GetTicketWithMessages(ctx context.Context, tenantID, ticketID string) (*Ticket, error) {
 	if err := s.setTenantContext(ctx, tenantID); err != nil {
 		return nil, fmt.Errorf("failed to set tenant context: %w", err)
@@ -182,7 +172,6 @@ func (s *TicketService) GetTicketWithMessages(ctx context.Context, tenantID, tic
 		return nil, fmt.Errorf("ticket not found: %w", err)
 	}
 
-	// Load messages
 	msgRows, err := s.DB.Query(ctx, `
         SELECT id, author_type, author_id, author_email, author_name,
                body, is_internal, created_at
@@ -210,7 +199,6 @@ func (s *TicketService) GetTicketWithMessages(ctx context.Context, tenantID, tic
 	return &t, nil
 }
 
-// CreateTicket creates a new ticket from a web form or email
 type CreateTicketInput struct {
 	TenantID      string
 	Subject       string
@@ -227,7 +215,6 @@ func (s *TicketService) CreateTicket(ctx context.Context, input CreateTicketInpu
 		input.Priority = "normal"
 	}
 
-	// Calculate SLA deadlines (1hr for first response, 24hr for resolution)
 	slaFirstResponse := time.Now().Add(1 * time.Hour)
 	slaResolution := time.Now().Add(24 * time.Hour)
 
@@ -235,10 +222,9 @@ func (s *TicketService) CreateTicket(ctx context.Context, input CreateTicketInpu
 	if err != nil {
 		return nil, err
 	}
-	// Rollback is a no-op after a successful commit
+
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	// Create ticket
 	var ticketID string
 	err = tx.QueryRow(ctx, `
         INSERT INTO tickets
@@ -254,7 +240,6 @@ func (s *TicketService) CreateTicket(ctx context.Context, input CreateTicketInpu
 		return nil, fmt.Errorf("failed to create ticket: %w", err)
 	}
 
-	// Create the opening message
 	_, err = tx.Exec(ctx, `
         INSERT INTO ticket_messages
             (ticket_id, author_type, author_email, author_name, body)
@@ -264,7 +249,6 @@ func (s *TicketService) CreateTicket(ctx context.Context, input CreateTicketInpu
 		return nil, fmt.Errorf("failed to create opening message: %w", err)
 	}
 
-	// Create ticket_created event
 	eventMeta, _ := json.Marshal(map[string]string{
 		"subject": input.Subject,
 		"source":  input.Source,
@@ -286,7 +270,6 @@ func (s *TicketService) CreateTicket(ctx context.Context, input CreateTicketInpu
 	return s.GetTicketWithMessages(ctx, input.TenantID, ticketID)
 }
 
-// ReplyToTicket adds a staff reply or internal note
 type ReplyInput struct {
 	TenantID   string
 	TicketID   string
@@ -304,10 +287,9 @@ func (s *TicketService) ReplyToTicket(ctx context.Context, input ReplyInput) (*M
 	if err != nil {
 		return nil, err
 	}
-	// Rollback is a no-op after a successful commit
+
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	// Get author name
 	var authorName, authorEmail string
 	err = tx.QueryRow(ctx, `
         SELECT COALESCE(first_name || ' ' || last_name, ''), email
@@ -317,7 +299,6 @@ func (s *TicketService) ReplyToTicket(ctx context.Context, input ReplyInput) (*M
 		return nil, fmt.Errorf("author %s not found: %w", input.AuthorID, err)
 	}
 
-	// Insert message
 	var messageID string
 	err = tx.QueryRow(ctx, `
         INSERT INTO ticket_messages
@@ -329,7 +310,6 @@ func (s *TicketService) ReplyToTicket(ctx context.Context, input ReplyInput) (*M
 		return nil, fmt.Errorf("failed to insert reply: %w", err)
 	}
 
-	// If this is the FIRST staff reply, record first_response_at for SLA
 	if !input.IsInternal {
 		_, err = tx.Exec(ctx, `
             UPDATE tickets
@@ -342,7 +322,6 @@ func (s *TicketService) ReplyToTicket(ctx context.Context, input ReplyInput) (*M
 		}
 	}
 
-	// Record event
 	_, err = tx.Exec(ctx, `
         INSERT INTO ticket_events (ticket_id, user_id, event_type, metadata)
         VALUES ($1, $2, 'replied', $3)
@@ -368,7 +347,6 @@ func (s *TicketService) ReplyToTicket(ctx context.Context, input ReplyInput) (*M
 	}, nil
 }
 
-// UpdateTicketStatus changes status and records the event
 func (s *TicketService) UpdateTicketStatus(ctx context.Context, tenantID, ticketID, userID, newStatus string) error {
 	if err := s.setTenantContext(ctx, tenantID); err != nil {
 		return fmt.Errorf("failed to set tenant context: %w", err)
@@ -389,15 +367,11 @@ func (s *TicketService) UpdateTicketStatus(ctx context.Context, tenantID, ticket
 		return err
 	}
 
-	// An empty userID means no human performed the change (the AI
-	// auto-reply resolving a ticket). user_id is nullable, so record
-	// NULL rather than letting an invalid UUID fail the insert.
 	var actor any
 	if userID != "" {
 		actor = userID
 	}
 
-	// Event is best-effort — the status change itself already succeeded
 	_, _ = s.DB.Exec(ctx, `
         INSERT INTO ticket_events (ticket_id, user_id, event_type, metadata)
         VALUES ($1, $2, 'status_changed', $3)
@@ -405,10 +379,6 @@ func (s *TicketService) UpdateTicketStatus(ctx context.Context, tenantID, ticket
 
 	return nil
 }
-
-// ─────────────────────────────────────────────────────────────
-// HELPER TYPES
-// ─────────────────────────────────────────────────────────────
 
 type Ticket struct {
 	ID                 string

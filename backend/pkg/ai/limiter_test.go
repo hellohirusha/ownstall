@@ -57,7 +57,7 @@ func testRedis(t *testing.T) *redis.Client {
 
 func TestRedisAtomicQuotaAcrossClients(t *testing.T) {
 	c := testRedis(t)
-	// Fixed test keys avoid minute-boundary flakes and never touch application keys.
+
 	prefix := fmt.Sprintf("ownstall:ai:test:{%d}", time.Now().UnixNano())
 	keys := []string{prefix + ":m", prefix + ":d", prefix + ":cooldown"}
 	t.Cleanup(func() { _ = c.Del(context.Background(), keys...).Err() })

@@ -31,10 +31,6 @@ import (
 	"github.com/hellohirusha/ownstall/pkg/telemetry"
 )
 
-// Default bounds for one client IP: generous enough that a storefront
-// visitor browsing quickly never notices, tight enough to make
-// scripted abuse expensive. Both are overridable by env so a limit can
-// be tightened during an incident without a code change.
 const (
 	defaultRateLimitRequests = 300
 	defaultRateLimitWindow   = time.Minute
@@ -65,7 +61,6 @@ func main() {
 		}
 	}
 
-	// Observability first, so anything that fails below is reported
 	if err := telemetry.InitLogger(); err != nil {
 		log.Fatalf("Failed to initialise logger: %v", err)
 	}
@@ -98,8 +93,6 @@ func main() {
 		log.Fatalf("Failed to run migrations: %v", err)
 	}
 
-	// Created before the router so the rate limiter can share this
-	// connection pool rather than opening a second one.
 	queueClient, err := queue.NewClient()
 	if err != nil {
 		telemetry.Log.Warn("Redis unavailable — order emails and rate limiting disabled: " + err.Error())
@@ -109,8 +102,7 @@ func main() {
 
 	r.Use(chiMiddleware.RequestID)
 	r.Use(chiMiddleware.Recoverer)
-	// Structured JSON logging replaces chi's line-per-request logger;
-	// it carries status, duration, client IP and trace id.
+
 	r.Use(telemetry.RequestLogger)
 	r.Use(telemetry.SentryMiddleware)
 	r.Use(telemetry.MetricsMiddleware)
@@ -136,9 +128,6 @@ func main() {
 		_, _ = w.Write([]byte(`{"status":"ok","version":"0.1.0"}`))
 	})
 
-	// Prometheus scrape endpoint. Guarded by a shared token: it
-	// exposes traffic shape and business counters, which is not
-	// something to publish on an open port.
 	r.Get("/metrics", func(w http.ResponseWriter, r *http.Request) {
 		token := os.Getenv("METRICS_TOKEN")
 		if token == "" || r.Header.Get("X-Metrics-Token") != token {
@@ -154,8 +143,6 @@ func main() {
 	buyerAuthHandler := &handlers.BuyerAuthHandler{DB: db}
 	adminAuthHandler := &handlers.AdminAuthHandler{DB: db}
 
-	// Creates the first operator account from PLATFORM_ADMIN_* when the table
-	// is empty, so a fresh deployment has someone who can approve stalls.
 	if err := handlers.EnsureBootstrapAdmin(context.Background(), db); err != nil {
 		telemetry.Log.Warn("bootstrap platform admin: " + err.Error())
 	}
@@ -167,7 +154,6 @@ func main() {
 	}
 	uploadHandler := &handlers.UploadHandler{Storage: storage.NewCloudinaryService()}
 
-	// Campaign scheduler — dispatches due campaigns every 60 seconds
 	campaignService := &services.CampaignService{DB: db, Queue: queueClient}
 	go func() {
 		ticker := time.NewTicker(60 * time.Second)
@@ -179,8 +165,6 @@ func main() {
 		}
 	}()
 
-	// Queue depth gauge — a growing backlog is the first sign the
-	// worker has died, and nothing else would surface that.
 	if queueClient != nil {
 		go func() {
 			ticker := time.NewTicker(30 * time.Second)
@@ -195,7 +179,6 @@ func main() {
 		}()
 	}
 
-	// SLA checker — alerts on tickets nearing/past first-response deadline
 	slaService := &services.SLAService{DB: db}
 	go func() {
 		ticker := time.NewTicker(5 * time.Minute)
@@ -208,14 +191,12 @@ func main() {
 	}()
 
 	r.Route("/api", func(r chi.Router) {
-		// Sellers
+
 		r.Post("/signup", authHandler.Signup)
 		r.Post("/login", authHandler.Login)
 		r.Post("/refresh", authHandler.Refresh)
 		r.Post("/logout", authHandler.Logout)
 
-		// Shoppers. Separate credentials and separate token scope: a buyer
-		// token must never open a seller dashboard.
 		r.Route("/buyer", func(r chi.Router) {
 			r.Post("/signup", buyerAuthHandler.Signup)
 			r.Post("/login", buyerAuthHandler.Login)
@@ -224,8 +205,6 @@ func main() {
 			r.With(appMiddleware.BuyerRequired).Get("/me", buyerAuthHandler.Me)
 		})
 
-		// Platform operators. No signup route — operator accounts are
-		// created by another operator or by the bootstrap env vars.
 		r.Route("/admin", func(r chi.Router) {
 			r.Post("/login", adminAuthHandler.Login)
 			r.Post("/refresh", adminAuthHandler.Refresh)
@@ -237,9 +216,6 @@ func main() {
 			r.Post("/upload/product-image", uploadHandler.UploadProductImage)
 		})
 
-		// Checkout is public: a shopper buys from a stall without holding a
-		// seller session, and guests must be able to buy at all. The tenant
-		// is derived from the cart's variants, not from the caller's token.
 		r.With(appMiddleware.AuthOptional).
 			Post("/checkout/session", checkoutHandler.CreateCheckoutSession)
 		r.Get("/", func(w http.ResponseWriter, r *http.Request) {
@@ -247,21 +223,16 @@ func main() {
 		})
 	})
 
-	// Webhooks - NO auth middleware (Stripe calls these directly)
 	r.Post("/webhooks/stripe", checkoutHandler.HandleStripeWebhook)
 
-	// Email tracking - NO auth (mail clients load the pixel, Resend posts events)
 	trackingHandler := &handlers.EmailTrackingHandler{DB: db}
 	r.Get("/webhooks/email/open", trackingHandler.HandleOpen)
 	r.Post("/webhooks/resend", trackingHandler.HandleResendWebhook)
 
-	// Inbound support email - NO auth (Resend inbound routing posts here)
 	ticketService := &services.TicketService{DB: db}
 	inboundEmailHandler := &handlers.InboundEmailHandler{DB: db, TicketService: ticketService}
 	r.Post("/webhooks/email/inbound", inboundEmailHandler.HandleInboundEmail)
 
-	// AI features. A missing API key yields a disabled client whose
-	// calls return ai.ErrDisabled, so the API still boots without one.
 	aiLimiter := ai.NewRedisLimiter(queueClient.Redis(), os.Getenv("AI_QUOTA_SCOPE"))
 	aiClient := ai.NewClient(db, aiLimiter)
 	if err := aiClient.ConfigurationError(); err != nil {
@@ -286,7 +257,6 @@ func main() {
 	}
 	imageQAService := &services.ImageQAService{DB: db, AI: aiClient}
 
-	// Auto-reply drafter — drafts replies for new tickets every 2 minutes
 	if aiClient.Enabled() {
 		go func() {
 			ticker := time.NewTicker(2 * time.Minute)
@@ -335,10 +305,6 @@ func main() {
 		}),
 	)
 
-	// gqlgen recovers resolver panics itself and answers 200 with an
-	// errors array, so a panic never reaches chi's Recoverer or the
-	// Sentry HTTP middleware. Without this hook, the failures most
-	// worth knowing about are the ones that never get reported.
 	graphqlHandler.SetRecoverFunc(func(ctx context.Context, err any) error {
 		wrapped, ok := err.(error)
 		if !ok {
@@ -351,17 +317,13 @@ func main() {
 		)
 		telemetry.CaptureError(ctx, wrapped, map[string]string{"component": "graphql"})
 
-		// Same opaque message gqlgen's default returns: resolver
-		// internals must not travel to the client.
 		return errors.New("internal system error")
 	})
 
 	if os.Getenv("ENVIRONMENT") != "production" {
 		r.Handle("/playground", playground.Handler("GraphQL", "/query"))
 	}
-	// Order matters: AuthOptional populates the tenant and user in
-	// context, the tenant limiter reads the tenant, and the auditor
-	// reads both when it records the mutation.
+
 	auditLogger := &appMiddleware.AuditLogger{DB: db}
 	r.With(
 		appMiddleware.AuthOptional,
@@ -401,9 +363,6 @@ func main() {
 		log.Fatalf("Forced shutdown: %v", err)
 	}
 
-	// Flush pending spans and a final metric collection after the
-	// listener stops but before the process exits, or the last window
-	// of telemetry is lost on every deploy.
 	shutdownTracing(ctx)
 	shutdownMetrics(ctx)
 

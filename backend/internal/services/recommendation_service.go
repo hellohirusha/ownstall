@@ -9,15 +9,11 @@ import (
 	"github.com/hellohirusha/ownstall/pkg/ai"
 )
 
-// RecommendationService indexes products as vectors and answers
-// "customers also liked" queries with pgvector cosine search.
 type RecommendationService struct {
 	DB       *pgxpool.Pool
 	Embedder ai.Embedder
 }
 
-// setTenantContext sets the RLS context variable so Postgres
-// enforces tenant isolation on every query
 func (s *RecommendationService) setTenantContext(ctx context.Context, tenantID string) error {
 	_, err := s.DB.Exec(ctx,
 		"SELECT set_config('app.current_tenant_id', $1, true)",
@@ -33,7 +29,6 @@ func (s *RecommendationService) embedder() ai.Embedder {
 	return s.Embedder
 }
 
-// RecommendedProduct is one similar product, ordered by similarity.
 type RecommendedProduct struct {
 	ID              string
 	Name            string
@@ -43,9 +38,6 @@ type RecommendedProduct struct {
 	SimilarityScore float64
 }
 
-// IndexProduct generates and stores the embedding for one product.
-// Call it whenever a product's name, tags or description changes —
-// a stale vector silently degrades every recommendation it appears in.
 func (s *RecommendationService) IndexProduct(ctx context.Context, tenantID, productID string) error {
 	if err := s.setTenantContext(ctx, tenantID); err != nil {
 		return fmt.Errorf("failed to set tenant context: %w", err)
@@ -72,8 +64,6 @@ func (s *RecommendationService) IndexProduct(ctx context.Context, tenantID, prod
 		return fmt.Errorf("embedding generation failed: %w", err)
 	}
 
-	// source_text is kept for debugging: when a recommendation looks
-	// wrong, this is what the vector was actually built from.
 	sourceText := fmt.Sprintf("Product: %s\nTags: %v\nDescription: %s", name, tags, description)
 
 	_, err = s.DB.Exec(ctx, `
@@ -92,8 +82,6 @@ func (s *RecommendationService) IndexProduct(ctx context.Context, tenantID, prod
 	return nil
 }
 
-// IndexAllProducts re-indexes every active product for a tenant and
-// returns how many were indexed.
 func (s *RecommendationService) IndexAllProducts(ctx context.Context, tenantID string) (int, error) {
 	if err := s.setTenantContext(ctx, tenantID); err != nil {
 		return 0, fmt.Errorf("failed to set tenant context: %w", err)
@@ -125,7 +113,7 @@ func (s *RecommendationService) IndexAllProducts(ctx context.Context, tenantID s
 	indexed := 0
 	for _, id := range productIDs {
 		if err := s.IndexProduct(ctx, tenantID, id); err != nil {
-			// One bad product should not abandon the rest of the catalogue
+
 			fmt.Printf("recommendations: failed to index product %s: %v\n", id, err)
 			continue
 		}
@@ -135,10 +123,6 @@ func (s *RecommendationService) IndexAllProducts(ctx context.Context, tenantID s
 	return indexed, nil
 }
 
-// GetRecommendations returns the products most similar to the given
-// one. Returns an empty slice (not an error) when the product has no
-// embedding yet, so a storefront that has never been indexed simply
-// shows no recommendations.
 func (s *RecommendationService) GetRecommendations(
 	ctx context.Context, tenantID, productID string, limit int,
 ) ([]*RecommendedProduct, error) {
@@ -150,9 +134,6 @@ func (s *RecommendationService) GetRecommendations(
 		return nil, fmt.Errorf("failed to set tenant context: %w", err)
 	}
 
-	// The target vector is fetched separately rather than joined as a
-	// CTE: pgvector can only use the HNSW index when one side of <=>
-	// is a parameter, and a subquery would force a sequential scan.
 	var target string
 	err := s.DB.QueryRow(ctx, `
         SELECT embedding::text
@@ -169,7 +150,6 @@ func (s *RecommendationService) GetRecommendations(
             (SELECT url FROM product_images pi
              WHERE pi.product_id = p.id
              ORDER BY pi.position ASC LIMIT 1) AS image_url,
-            -- Cosine distance → similarity, so higher is more alike
             1 - (pe.embedding <=> $1::vector) AS similarity_score
         FROM product_embeddings pe
         JOIN products p ON p.id = pe.product_id
@@ -201,8 +181,6 @@ func (s *RecommendationService) GetRecommendations(
 	return recommendations, nil
 }
 
-// CountMissingEmbeddings reports how many active products have no
-// vector yet — the number the admin dashboard offers to index.
 func (s *RecommendationService) CountMissingEmbeddings(ctx context.Context, tenantID string) (int, error) {
 	if err := s.setTenantContext(ctx, tenantID); err != nil {
 		return 0, fmt.Errorf("failed to set tenant context: %w", err)

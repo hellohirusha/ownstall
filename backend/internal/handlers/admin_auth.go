@@ -17,7 +17,6 @@ import (
 	"github.com/hellohirusha/ownstall/internal/auth"
 )
 
-// AdminAuthHandler serves the platform operator console's auth endpoints.
 type AdminAuthHandler struct {
 	DB *pgxpool.Pool
 }
@@ -34,10 +33,6 @@ type adminPayload struct {
 	} `json:"user"`
 }
 
-// EnsureBootstrapAdmin creates the first operator account from the environment
-// so a fresh deployment has someone who can approve the first stall. It only
-// ever inserts when the table is empty — it will not reset or overwrite an
-// existing operator's password.
 func EnsureBootstrapAdmin(ctx context.Context, db *pgxpool.Pool) error {
 	email := strings.TrimSpace(strings.ToLower(os.Getenv("PLATFORM_ADMIN_EMAIL")))
 	password := os.Getenv("PLATFORM_ADMIN_PASSWORD")
@@ -102,10 +97,6 @@ func (h *AdminAuthHandler) issueAdminTokens(
 	return accessToken, refreshToken, nil
 }
 
-// Login authenticates a platform operator. POST /api/admin/login
-//
-// There is no admin signup endpoint by design: operator accounts are created
-// by an existing operator or by EnsureBootstrapAdmin, never self-served.
 func (h *AdminAuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	var req LoginRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -160,8 +151,6 @@ func (h *AdminAuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(resp)
 }
 
-// Refresh exchanges an operator refresh token for a new access token.
-// POST /api/admin/refresh
 func (h *AdminAuthHandler) Refresh(w http.ResponseWriter, r *http.Request) {
 	var req RefreshRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -212,7 +201,6 @@ func (h *AdminAuthHandler) Refresh(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// Logout revokes an operator refresh token. POST /api/admin/logout
 func (h *AdminAuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
 	var req LogoutRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {

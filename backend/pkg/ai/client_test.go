@@ -193,11 +193,6 @@ func TestLongRetryHintRespectsDeadline(t *testing.T) {
 	}
 }
 
-// ── response parsing ─────────────────────────────────────────
-
-// Small models routinely ignore "JSON only" and wrap the object in
-// fences or a sentence, which is the most common cause of parse
-// failures in the scoring path.
 func TestExtractJSON(t *testing.T) {
 	cases := []struct {
 		name string
@@ -218,7 +213,7 @@ func TestExtractJSON(t *testing.T) {
 		},
 		{"nested objects", `{"a":{"b":{"c":2}}}`, `{"a":{"b":{"c":2}}}`},
 		{
-			// A brace inside a string literal must not close the object.
+
 			"braces inside a string",
 			`{"reason":"use } and { carefully"}`,
 			`{"reason":"use } and { carefully"}`,
@@ -232,8 +227,7 @@ func TestExtractJSON(t *testing.T) {
 		{"unbalanced", `{"a":1`, ""},
 		{"no object at all", `just prose`, ""},
 		{"empty", ``, ""},
-		// Wrapped in an array, the first balanced object is still what
-		// comes back - the callers unmarshal an object, not the array.
+
 		{"object inside an array", `[{"a":1}]`, `{"a":1}`},
 	}
 
@@ -246,8 +240,6 @@ func TestExtractJSON(t *testing.T) {
 	}
 }
 
-// Left in place, a reasoning trace becomes part of a published product
-// description and its braces defeat JSON extraction.
 func TestStripReasoning(t *testing.T) {
 	cases := []struct {
 		name string
@@ -259,8 +251,7 @@ func TestStripReasoning(t *testing.T) {
 		{"block after content", "The answer.<think>second guess</think>", "The answer."},
 		{"two blocks", "<think>a</think>Middle<think>b</think>End", "MiddleEnd"},
 		{
-			// Hit the token ceiling mid-thought: everything from the
-			// opening tag on is reasoning, not answer.
+
 			"truncated, never closed",
 			"Partial answer<think>reasoning that never finishes",
 			"Partial answer",
@@ -277,8 +268,6 @@ func TestStripReasoning(t *testing.T) {
 		})
 	}
 }
-
-// ── cost accounting ──────────────────────────────────────────
 
 func TestPriceOf(t *testing.T) {
 	const million = 1_000_000
@@ -302,16 +291,14 @@ func TestPriceOf(t *testing.T) {
 			0.60,
 		},
 		{
-			// Groq prefixes vision models with the vendor, so matching
-			// must be on substring rather than on a prefix.
+
 			"vendor-prefixed model still matches",
 			"qwen/qwen3.8-27b",
 			usage{PromptTokens: million, CompletionTokens: 0},
 			0.80,
 		},
 		{
-			// Deliberately expensive so an unknown model trips the
-			// breaker early rather than late.
+
 			"unknown model uses fallback pricing",
 			"some-model-we-have-never-seen",
 			usage{PromptTokens: million, CompletionTokens: million},
@@ -343,7 +330,7 @@ func TestParseRetryAfter(t *testing.T) {
 		{"zero", "0", 0},
 		{"negative", "-5", 0},
 		{"unparseable", "later", 0},
-		// A long limit window must not pin one request open for minutes.
+
 		{"long provider hint", "600", 600 * time.Second},
 	}
 
@@ -360,7 +347,6 @@ func TestParseRetryAfter(t *testing.T) {
 	}
 }
 
-// The estimated usage guard must reject calls before contacting the provider.
 func TestComplete_CircuitBreakerOpenAtLimit(t *testing.T) {
 	var called atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -371,7 +357,7 @@ func TestComplete_CircuitBreakerOpenAtLimit(t *testing.T) {
 
 	c := &Client{apiKey: "test-key", baseURL: srv.URL, model: defaultGroqModel, limiter: &testLimiter{}}
 	c.costLimitUSD = 1.0
-	c.costMicro.Store(1_000_000) // exactly at the limit
+	c.costMicro.Store(1_000_000)
 
 	_, err := c.Complete(context.Background(), Request{Feature: "copy_gen", User: "hi"})
 	if !errors.Is(err, ErrCostLimit) {
@@ -386,7 +372,7 @@ func TestStats_ReportsBreakerState(t *testing.T) {
 	c := &Client{apiKey: "test-key", model: defaultGroqModel, limiter: &testLimiter{}}
 	c.costLimitUSD = 10.0
 
-	c.costMicro.Store(4_000_000) // $4 of $10
+	c.costMicro.Store(4_000_000)
 	stats := c.Stats(context.Background())
 	if stats.CircuitBreakerOpen {
 		t.Error("breaker open at $4 of $10, want closed")
@@ -395,19 +381,17 @@ func TestStats_ReportsBreakerState(t *testing.T) {
 		t.Errorf("CostRemainingUSD = %v, want 6", stats.CostRemainingUSD)
 	}
 
-	c.costMicro.Store(12_000_000) // over budget
+	c.costMicro.Store(12_000_000)
 	stats = c.Stats(context.Background())
 	if !stats.CircuitBreakerOpen {
 		t.Error("breaker closed at $12 of $10, want open")
 	}
-	// Remaining budget must never read negative on a dashboard.
+
 	if stats.CostRemainingUSD != 0 {
 		t.Errorf("CostRemainingUSD = %v, want 0", stats.CostRemainingUSD)
 	}
 }
 
-// A client with no API key must fail fast rather than take the process
-// down: AI features degrade to no-ops.
 func TestComplete_DisabledClient(t *testing.T) {
 	c := &Client{}
 
@@ -418,8 +402,6 @@ func TestComplete_DisabledClient(t *testing.T) {
 		t.Errorf("error = %v, want ErrDisabled", err)
 	}
 }
-
-// ── provider transport ───────────────────────────────────────
 
 func newTestClient(baseURL string) *Client {
 	c := &Client{apiKey: "test-key", baseURL: baseURL, model: defaultGroqModel, limiter: &testLimiter{}}
@@ -449,7 +431,6 @@ func TestComplete_Success(t *testing.T) {
 		t.Errorf("content = %q, want %q", got, "A tidy description.")
 	}
 
-	// A successful call must be metered.
 	if n := c.requests.Load(); n != 1 {
 		t.Errorf("requests = %d, want 1", n)
 	}
@@ -458,8 +439,6 @@ func TestComplete_Success(t *testing.T) {
 	}
 }
 
-// Groq's free tier allows ~30 requests/minute and a copy generation
-// burst is six calls, so 429s are routine rather than exceptional.
 func TestComplete_RetriesOnRateLimit(t *testing.T) {
 	var attempts atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -489,8 +468,6 @@ func TestComplete_RetriesOnRateLimit(t *testing.T) {
 	}
 }
 
-// A 400 is the provider telling us the request is wrong. Retrying it
-// burns rate-limit budget for a call that cannot succeed.
 func TestComplete_DoesNotRetryClientError(t *testing.T) {
 	var attempts atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -527,8 +504,6 @@ func TestComplete_NoChoicesReturned(t *testing.T) {
 	}
 }
 
-// ── small helpers ────────────────────────────────────────────
-
 func TestEnvOr(t *testing.T) {
 	t.Setenv("OWNSTALL_TEST_MODEL", "  configured-model  ")
 	if got := envOr("OWNSTALL_TEST_MODEL", "fallback"); got != "configured-model" {
@@ -545,8 +520,6 @@ func TestEnvOr(t *testing.T) {
 	}
 }
 
-// Empty identifiers must reach Postgres as NULL: "" is not a valid uuid
-// and would fail the insert.
 func TestNullableColumns(t *testing.T) {
 	if got := nullableUUID(""); got != nil {
 		t.Errorf("nullableUUID(\"\") = %v, want nil", got)
@@ -582,7 +555,7 @@ func TestNewClient_DisabledWithoutKeys(t *testing.T) {
 	if c.Enabled() {
 		t.Error("Enabled() = true with no provider keys set")
 	}
-	// The budget must still be sane so the breaker is not wedged open at $0.
+
 	if c.costLimitUSD != defaultCostLimitUSD {
 		t.Errorf("costLimitUSD = %v, want %v", c.costLimitUSD, defaultCostLimitUSD)
 	}

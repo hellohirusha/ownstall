@@ -14,15 +14,11 @@ func stringValue(s *string) string {
 	return *s
 }
 
-// parseUUID converts a database string ID into a uuid.UUID, returning
-// uuid.Nil if the value is not a valid UUID.
 func parseUUID(s string) uuid.UUID {
 	id, _ := uuid.Parse(s)
 	return id
 }
 
-// modelToGraphQL maps an internal product model onto the generated
-// GraphQL type, including its images and variants.
 func modelToGraphQL(p *models.Product) *model.Product {
 	if p == nil {
 		return nil

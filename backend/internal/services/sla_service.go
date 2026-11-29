@@ -16,7 +16,6 @@ type SLAService struct {
 	DB *pgxpool.Pool
 }
 
-// slaBreach is one ticket nearing or past its first-response deadline
 type slaBreach struct {
 	ID          string
 	Number      int
@@ -29,19 +28,12 @@ type slaBreach struct {
 	Assignee    string
 }
 
-// slackClient bounds the webhook call so a slow Slack cannot stall the checker
 var slackClient = &http.Client{Timeout: 10 * time.Second}
 
-// CheckSLABreaches runs every 5 minutes.
-// Finds tickets nearing or past SLA deadline and sends alerts.
-// Tickets alerted in the last hour are skipped (last_alerted_at),
-// so the 5-minute cadence doesn't spam the channel.
 func (s *SLAService) CheckSLABreaches(ctx context.Context) error {
 	now := time.Now()
-	alertWindow := now.Add(15 * time.Minute) // Alert 15 minutes before breach
+	alertWindow := now.Add(15 * time.Minute)
 
-	// Find tickets nearing SLA or already breached.
-	// Slack caps a section at 10 fields, so cap the batch to match.
 	rows, err := s.DB.Query(ctx, `
         SELECT
             t.id,
@@ -83,7 +75,6 @@ func (s *SLAService) CheckSLABreaches(ctx context.Context) error {
 		return nil
 	}
 
-	// Mark as alerted up front — a Slack failure will retry within the hour anyway
 	ids := make([]string, len(breaches))
 	for i, b := range breaches {
 		ids[i] = b.ID
@@ -94,10 +85,9 @@ func (s *SLAService) CheckSLABreaches(ctx context.Context) error {
 		return fmt.Errorf("failed to record alert time: %w", err)
 	}
 
-	// Build Slack alert message
 	slackURL := os.Getenv("SLACK_WEBHOOK_URL")
 	if slackURL == "" {
-		// No Slack configured — just log
+
 		for _, b := range breaches {
 			fmt.Printf("SLA %s: Ticket #%d (%s) - %s\n",
 				map[bool]string{true: "BREACH", false: "AT RISK"}[b.IsBreached],
@@ -107,7 +97,6 @@ func (s *SLAService) CheckSLABreaches(ctx context.Context) error {
 		return nil
 	}
 
-	// Format breaches for Slack
 	var fields []map[string]string
 	for _, b := range breaches {
 		emoji := "⚠️"

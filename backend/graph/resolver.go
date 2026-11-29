@@ -7,9 +7,6 @@ import (
 	"github.com/hellohirusha/ownstall/pkg/ai"
 )
 
-// This file will not be regenerated automatically.
-// It serves as dependency injection for your app.
-
 type Resolver struct {
 	DB             *pgxpool.Pool
 	ProductService *services.ProductService

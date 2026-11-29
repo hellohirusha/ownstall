@@ -22,7 +22,6 @@ type Product struct {
 	CreatedAt      time.Time `json:"created_at"`
 	UpdatedAt      time.Time `json:"updated_at"`
 
-	// Loaded separately (not in main SELECT)
 	Images   []ProductImage   `json:"images,omitempty"`
 	Variants []ProductVariant `json:"variants,omitempty"`
 }
@@ -59,7 +58,6 @@ type ProductVariant struct {
 	UpdatedAt      time.Time `json:"updated_at"`
 }
 
-// IsInStock returns true if the variant can be purchased right now
 func (v *ProductVariant) IsInStock() bool {
 	if !v.TrackInventory {
 		return true
@@ -70,7 +68,6 @@ func (v *ProductVariant) IsInStock() bool {
 	return v.StockQuantity > 0
 }
 
-// IsLowStock returns true if stock is at or below the alert threshold
 func (v *ProductVariant) IsLowStock(threshold int) bool {
 	if !v.TrackInventory {
 		return false

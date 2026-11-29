@@ -9,19 +9,14 @@ import (
 	"github.com/hellohirusha/ownstall/pkg/queue"
 )
 
-// CampaignService dispatches scheduled email campaigns.
-// Recipients come from the tenant's users table (staff accounts) —
-// fine for the demo; a real deployment would target customers.
 type CampaignService struct {
 	DB    *pgxpool.Pool
 	Queue *queue.Client
 }
 
-// ProcessDueCampaigns finds campaigns whose scheduled_at has passed and
-// dispatches them. Called by the scheduler ticker in main.go.
 func (s *CampaignService) ProcessDueCampaigns(ctx context.Context) error {
 	if s.Queue == nil {
-		return nil // Redis was down at boot — campaigns stay scheduled
+		return nil
 	}
 
 	rows, err := s.DB.Query(ctx, `
@@ -65,14 +60,11 @@ func (s *CampaignService) ProcessDueCampaigns(ctx context.Context) error {
 	return nil
 }
 
-// dispatchCampaign enqueues one email job per recipient and finalizes the
-// campaign row. The worker increments sent_count as each email goes out.
 func (s *CampaignService) dispatchCampaign(ctx context.Context, campaignID, tenantID string, templateID *string) error {
 	if templateID == nil {
 		return fmt.Errorf("campaign has no template")
 	}
 
-	// Claim the campaign so a second scheduler tick can't double-send it
 	tag, err := s.DB.Exec(ctx, `
         UPDATE email_campaigns
         SET status = 'sending', started_at = NOW()
@@ -82,14 +74,12 @@ func (s *CampaignService) dispatchCampaign(ctx context.Context, campaignID, tena
 		return fmt.Errorf("failed to claim campaign: %w", err)
 	}
 	if tag.RowsAffected() == 0 {
-		return nil // already claimed elsewhere
+		return nil
 	}
 
-	// Store name for template branding
 	var storeName string
 	_ = s.DB.QueryRow(ctx, "SELECT name FROM tenants WHERE id = $1", tenantID).Scan(&storeName)
 
-	// Recipients: the tenant's active users
 	rows, err := s.DB.Query(ctx, `
         SELECT email, COALESCE(first_name, '')
         FROM users
@@ -114,7 +104,6 @@ func (s *CampaignService) dispatchCampaign(ctx context.Context, campaignID, tena
 	}
 	rows.Close()
 
-	// Campaign subject snapshot for the log rows
 	var subject string
 	_ = s.DB.QueryRow(ctx,
 		"SELECT subject FROM email_campaigns WHERE id = $1", campaignID,
@@ -122,7 +111,7 @@ func (s *CampaignService) dispatchCampaign(ctx context.Context, campaignID, tena
 
 	queued := 0
 	for _, rec := range recipients {
-		// One log row per recipient, linked to the campaign
+
 		var logID string
 		if err := s.DB.QueryRow(ctx, `
             INSERT INTO email_logs
@@ -151,7 +140,6 @@ func (s *CampaignService) dispatchCampaign(ctx context.Context, campaignID, tena
 		queued++
 	}
 
-	// Finalize: sent from the scheduler's perspective (worker delivers)
 	if _, err := s.DB.Exec(ctx, `
         UPDATE email_campaigns
         SET status = 'sent', recipient_count = $2, completed_at = NOW()
