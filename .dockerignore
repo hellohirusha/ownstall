@@ -1,0 +1,8 @@
+**
+!backend/
+!backend/**
+backend/.env
+backend/.env.*
+backend/**/*.exe
+backend/**/*.test
+backend/.git
