@@ -42,6 +42,25 @@ type Client struct {
 	redis *redis.Client
 }
 
+type consumerStore interface {
+	BRPop(context.Context, time.Duration, ...string) *redis.StringSliceCmd
+	ZAdd(context.Context, string, ...redis.Z) *redis.IntCmd
+	LPush(context.Context, string, ...interface{}) *redis.IntCmd
+	ZRangeArgs(context.Context, redis.ZRangeArgs) *redis.StringSliceCmd
+	Eval(context.Context, string, []string, ...interface{}) *redis.Cmd
+}
+
+const jobProcessingTimeout = 25 * time.Second
+const jobPersistenceTimeout = 5 * time.Second
+
+const promoteScheduledJobScript = `
+if redis.call("ZREM", KEYS[1], ARGV[1]) == 1 then
+    redis.call("LPUSH", KEYS[2], ARGV[1])
+    return 1
+end
+return 0
+`
+
 func NewClient() (*Client, error) {
 	redisURL := os.Getenv("REDIS_URL")
 	if redisURL == "" {
@@ -105,75 +124,93 @@ func (c *Client) Publish(ctx context.Context, queueName string, payload interfac
 }
 
 func (c *Client) Subscribe(ctx context.Context, queueName string, processFunc func(ctx context.Context, job *Job) error) {
+	subscribe(ctx, c.redis, queueName, processFunc)
+}
+
+func subscribe(ctx context.Context, store consumerStore, queueName string, processFunc func(context.Context, *Job) error) {
 	fmt.Printf("Worker listening on queue: %s\n", queueName)
 
 	for {
-		select {
-		case <-ctx.Done():
+		if ctx.Err() != nil {
 			return
-		default:
+		}
 
-			result, err := c.redis.BRPop(ctx, 5*time.Second, queueName).Result()
-			if err == redis.Nil {
+		result, err := store.BRPop(ctx, 5*time.Second, queueName).Result()
+		if err == redis.Nil {
 
-				c.promoteScheduledJobs(ctx, queueName)
-				continue
+			promoteScheduledJobs(ctx, store, queueName)
+			continue
+		}
+		if err != nil {
+			if ctx.Err() != nil {
+				return
 			}
-			if err != nil {
-				fmt.Printf("Queue error on %s: %v\n", queueName, err)
-				time.Sleep(1 * time.Second)
-				continue
+			fmt.Printf("Queue error on %s: %v\n", queueName, err)
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(time.Second):
 			}
+			continue
+		}
+		if len(result) != 2 {
+			fmt.Printf("Invalid queue result on %s\n", queueName)
+			continue
+		}
 
-			var job Job
-			if err := json.Unmarshal([]byte(result[1]), &job); err != nil {
-				fmt.Printf("Failed to unmarshal job: %v\n", err)
-				continue
-			}
+		var job Job
+		if err := json.Unmarshal([]byte(result[1]), &job); err != nil {
+			fmt.Printf("Failed to unmarshal job: %v\n", err)
+			continue
+		}
 
-			job.Attempts++
+		job.Attempts++
 
-			if err := processFunc(ctx, &job); err != nil {
-				fmt.Printf("Job %s failed (attempt %d/%d): %v\n",
-					job.ID, job.Attempts, job.MaxRetries, err)
-
-				if job.Attempts < job.MaxRetries {
-					backoff := time.Duration(job.Attempts*job.Attempts) * 30 * time.Second
-					job.RunAt = time.Now().Add(backoff)
-
-					jobBytes, err := json.Marshal(job)
-					if err != nil {
-						fmt.Printf("Failed to marshal retry for job %s: %v\n", job.ID, err)
-						continue
-					}
-					if err := c.redis.ZAdd(ctx, queueName+":scheduled", redis.Z{
-						Score:  float64(job.RunAt.Unix()),
-						Member: string(jobBytes),
-					}).Err(); err != nil {
-						fmt.Printf("Failed to re-enqueue job %s for retry: %v\n", job.ID, err)
-					}
-				} else {
-
-					jobBytes, err := json.Marshal(job)
-					if err != nil {
-						fmt.Printf("Failed to marshal dead job %s: %v\n", job.ID, err)
-						continue
-					}
-					if err := c.redis.LPush(ctx, queueName+":dead", string(jobBytes)).Err(); err != nil {
-						fmt.Printf("Failed to move job %s to dead letter queue: %v\n", job.ID, err)
-					} else {
-						fmt.Printf("Job %s moved to dead letter queue\n", job.ID)
-					}
-				}
-			}
+		processCtx, cancelProcess := context.WithTimeout(context.WithoutCancel(ctx), jobProcessingTimeout)
+		processErr := processFunc(processCtx, &job)
+		cancelProcess()
+		if processErr != nil {
+			fmt.Printf("Job %s failed (attempt %d/%d): %v\n",
+				job.ID, job.Attempts, job.MaxRetries, processErr)
+			persistCtx, cancelPersist := context.WithTimeout(context.WithoutCancel(ctx), jobPersistenceTimeout)
+			persistFailedJob(persistCtx, store, queueName, &job)
+			cancelPersist()
 		}
 	}
 }
 
-func (c *Client) promoteScheduledJobs(ctx context.Context, queueName string) {
+func persistFailedJob(ctx context.Context, store consumerStore, queueName string, job *Job) {
+	retry := job.Attempts < job.MaxRetries
+	if retry {
+		backoff := time.Duration(job.Attempts*job.Attempts) * 30 * time.Second
+		job.RunAt = time.Now().Add(backoff)
+	}
+
+	jobBytes, err := json.Marshal(job)
+	if err != nil {
+		fmt.Printf("Failed to marshal failed job %s: %v\n", job.ID, err)
+		return
+	}
+	if retry {
+		if err := store.ZAdd(ctx, queueName+":scheduled", redis.Z{
+			Score:  float64(job.RunAt.Unix()),
+			Member: string(jobBytes),
+		}).Err(); err != nil {
+			fmt.Printf("Failed to re-enqueue job %s for retry: %v\n", job.ID, err)
+		}
+	} else {
+		if err := store.LPush(ctx, queueName+":dead", string(jobBytes)).Err(); err != nil {
+			fmt.Printf("Failed to move job %s to dead letter queue: %v\n", job.ID, err)
+		} else {
+			fmt.Printf("Job %s moved to dead letter queue\n", job.ID)
+		}
+	}
+}
+
+func promoteScheduledJobs(ctx context.Context, store consumerStore, queueName string) {
 	now := float64(time.Now().Unix())
 
-	jobs, err := c.redis.ZRangeArgs(ctx, redis.ZRangeArgs{
+	jobs, err := store.ZRangeArgs(ctx, redis.ZRangeArgs{
 		Key:     queueName + ":scheduled",
 		Start:   "-inf",
 		Stop:    fmt.Sprintf("%f", now),
@@ -185,10 +222,8 @@ func (c *Client) promoteScheduledJobs(ctx context.Context, queueName string) {
 
 	for _, jobData := range jobs {
 
-		pipe := c.redis.TxPipeline()
-		pipe.ZRem(ctx, queueName+":scheduled", jobData)
-		pipe.LPush(ctx, queueName, jobData)
-		if _, err := pipe.Exec(ctx); err != nil {
+		if err := store.Eval(ctx, promoteScheduledJobScript,
+			[]string{queueName + ":scheduled", queueName}, jobData).Err(); err != nil {
 			fmt.Printf("Failed to promote scheduled job on %s: %v\n", queueName, err)
 		}
 	}

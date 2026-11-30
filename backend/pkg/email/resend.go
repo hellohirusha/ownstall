@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
+	"net/mail"
 	"os"
+	"strings"
 	"time"
 )
 
@@ -16,16 +18,18 @@ type ResendClient struct {
 	httpClient *http.Client
 	fromEmail  string
 	fromName   string
+	replyTo    string
 }
 
 func NewResendClient() *ResendClient {
 	return &ResendClient{
-		apiKey: os.Getenv("RESEND_API_KEY"),
+		apiKey: strings.TrimSpace(os.Getenv("RESEND_API_KEY")),
 		httpClient: &http.Client{
 			Timeout: 15 * time.Second,
 		},
 		fromEmail: os.Getenv("EMAIL_FROM"),
 		fromName:  os.Getenv("EMAIL_FROM_NAME"),
+		replyTo:   os.Getenv("EMAIL_REPLY_TO"),
 	}
 }
 
@@ -49,13 +53,57 @@ type SendEmailResponse struct {
 	Error string `json:"message,omitempty"`
 }
 
+func (c *ResendClient) ValidateConfiguration() error {
+	if c == nil || strings.TrimSpace(c.apiKey) == "" {
+		return fmt.Errorf("RESEND_API_KEY is not set")
+	}
+	if _, err := parseIdentity(c.fromEmail, "EMAIL_FROM"); err != nil {
+		return err
+	}
+	if strings.TrimSpace(c.replyTo) != "" {
+		if _, err := parseIdentity(c.replyTo, "EMAIL_REPLY_TO"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func parseIdentity(raw, label string) (*mail.Address, error) {
+	address, err := mail.ParseAddress(strings.TrimSpace(raw))
+	if err != nil {
+		return nil, fmt.Errorf("%s must contain a valid email address: %w", label, err)
+	}
+	return address, nil
+}
+
 func (c *ResendClient) Send(ctx context.Context, req SendEmailRequest) (*SendEmailResponse, error) {
-	if c.apiKey == "" {
+	if strings.TrimSpace(c.apiKey) == "" {
 		return nil, fmt.Errorf("RESEND_API_KEY is not set")
 	}
 
 	if req.From == "" {
-		req.From = fmt.Sprintf("%s <%s>", c.fromName, c.fromEmail)
+		address, err := parseIdentity(c.fromEmail, "EMAIL_FROM")
+		if err != nil {
+			return nil, err
+		}
+		if c.fromName != "" {
+			address.Name = c.fromName
+		}
+		req.From = address.String()
+	} else if _, err := parseIdentity(req.From, "email sender"); err != nil {
+		return nil, err
+	}
+
+	if req.ReplyTo == "" && strings.TrimSpace(c.replyTo) != "" {
+		address, err := parseIdentity(c.replyTo, "EMAIL_REPLY_TO")
+		if err != nil {
+			return nil, err
+		}
+		req.ReplyTo = address.String()
+	} else if req.ReplyTo != "" {
+		if _, err := parseIdentity(req.ReplyTo, "reply-to"); err != nil {
+			return nil, err
+		}
 	}
 
 	body, err := json.Marshal(req)

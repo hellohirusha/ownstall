@@ -2,8 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
-	"fmt"
 	"log"
 	"os"
 	"os/signal"
@@ -12,6 +10,7 @@ import (
 
 	"github.com/joho/godotenv"
 
+	"github.com/hellohirusha/ownstall/internal/workers"
 	"github.com/hellohirusha/ownstall/pkg/database"
 	"github.com/hellohirusha/ownstall/pkg/email"
 	"github.com/hellohirusha/ownstall/pkg/queue"
@@ -63,128 +62,22 @@ func main() {
 		log.Fatalf("Redis connect failed: %v", err)
 	}
 
+	defer func() { _ = queueClient.Redis().Close() }()
+
 	emailClient := email.NewResendClient()
+	if err := emailClient.ValidateConfiguration(); err != nil {
+		log.Fatalf("Email configuration invalid: %v", err)
+	}
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
 
-	go func() {
-		quit := make(chan os.Signal, 1)
-		signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
-		<-quit
-		log.Println("Worker shutting down...")
-		cancel()
-	}()
-
+	worker := &workers.EmailWorker{
+		DB:     db,
+		Sender: emailClient,
+		APIURL: os.Getenv("API_URL"),
+	}
 	log.Println("Email worker started")
-
-	queueClient.Subscribe(ctx, queue.QueueEmail, func(ctx context.Context, job *queue.Job) error {
-		var payload queue.EmailJobPayload
-		if err := json.Unmarshal(job.Payload, &payload); err != nil {
-			return fmt.Errorf("invalid job payload: %w", err)
-		}
-
-		var suppressedCount int
-		if err := db.QueryRow(ctx, `
-            SELECT COUNT(*) FROM email_suppressions
-            WHERE tenant_id = $1 AND email = $2
-        `, payload.TenantID, payload.ToEmail).Scan(&suppressedCount); err != nil {
-			return fmt.Errorf("suppression check failed: %w", err)
-		}
-
-		if suppressedCount > 0 {
-
-			if payload.LogID != "" {
-				if _, err := db.Exec(ctx,
-					"UPDATE email_logs SET status = 'failed', error_message = 'suppressed' WHERE id = $1",
-					payload.LogID,
-				); err != nil {
-					log.Printf("failed to mark log %s suppressed: %v", payload.LogID, err)
-				}
-			}
-			log.Printf("Suppressed email to %s", payload.ToEmail)
-			return nil
-		}
-
-		var subject, htmlBody string
-		err := db.QueryRow(ctx, `
-            SELECT subject, html_body FROM email_templates
-            WHERE id = $1
-        `, payload.TemplateID).Scan(&subject, &htmlBody)
-		if err != nil {
-			return fmt.Errorf("template %s not found: %w", payload.TemplateID, err)
-		}
-
-		renderedSubject, err := email.RenderTemplate(subject, payload.Variables)
-		if err != nil {
-			return fmt.Errorf("subject render error: %w", err)
-		}
-
-		renderedBody, err := email.RenderTemplate(htmlBody, payload.Variables)
-		if err != nil {
-			return fmt.Errorf("body render error: %w", err)
-		}
-
-		if payload.LogID != "" {
-			trackingPixel := fmt.Sprintf(
-				`<img src="%s/webhooks/email/open?log_id=%s" width="1" height="1" style="display:none" />`,
-				os.Getenv("API_URL"), payload.LogID,
-			)
-			renderedBody += trackingPixel
-		}
-
-		to := payload.ToEmail
-		if payload.ToName != "" {
-			to = fmt.Sprintf("%s <%s>", payload.ToName, payload.ToEmail)
-		}
-		result, err := emailClient.Send(ctx, email.SendEmailRequest{
-			To:      []string{to},
-			Subject: renderedSubject,
-			HTML:    renderedBody,
-			Tags: []email.Tag{
-				{Name: "tenant_id", Value: payload.TenantID},
-				{Name: "template_id", Value: payload.TemplateID},
-			},
-		})
-		if err != nil {
-
-			if payload.LogID != "" {
-				if _, execErr := db.Exec(ctx, `
-                    UPDATE email_logs
-                    SET status = 'failed', error_message = $1
-                    WHERE id = $2
-                `, err.Error(), payload.LogID); execErr != nil {
-					log.Printf("failed to mark log %s failed: %v", payload.LogID, execErr)
-				}
-			}
-			telemetry.EmailsSentTotal.WithLabelValues("failed").Inc()
-			return fmt.Errorf("resend send failed: %w", err)
-		}
-
-		telemetry.EmailsSentTotal.WithLabelValues("sent").Inc()
-
-		if payload.LogID != "" {
-			if _, err := db.Exec(ctx, `
-                UPDATE email_logs
-                SET status = 'sent',
-                    resend_message_id = $1,
-                    sent_at = NOW()
-                WHERE id = $2
-            `, result.ID, payload.LogID); err != nil {
-				log.Printf("email sent but failed to update log %s: %v", payload.LogID, err)
-			}
-		}
-
-		if payload.CampaignID != "" {
-			if _, err := db.Exec(ctx, `
-                UPDATE email_campaigns
-                SET sent_count = sent_count + 1
-                WHERE id = $1
-            `, payload.CampaignID); err != nil {
-				log.Printf("failed to update campaign %s sent count: %v", payload.CampaignID, err)
-			}
-		}
-
-		log.Printf("Email sent to %s (resend id: %s)", payload.ToEmail, result.ID)
-		return nil
-	})
+	queueClient.Subscribe(ctx, queue.QueueEmail, worker.Process)
+	log.Println("Email worker stopped")
 }
