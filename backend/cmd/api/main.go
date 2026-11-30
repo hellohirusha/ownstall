@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -24,8 +25,10 @@ import (
 	"github.com/hellohirusha/ownstall/internal/handlers"
 	appMiddleware "github.com/hellohirusha/ownstall/internal/middleware"
 	"github.com/hellohirusha/ownstall/internal/services"
+	"github.com/hellohirusha/ownstall/internal/workers"
 	"github.com/hellohirusha/ownstall/pkg/ai"
 	"github.com/hellohirusha/ownstall/pkg/database"
+	"github.com/hellohirusha/ownstall/pkg/email"
 	"github.com/hellohirusha/ownstall/pkg/queue"
 	"github.com/hellohirusha/ownstall/pkg/storage"
 	"github.com/hellohirusha/ownstall/pkg/telemetry"
@@ -52,6 +55,18 @@ func rateLimitSettings() (int, time.Duration) {
 	}
 
 	return requests, window
+}
+
+func emailWorkerEnabled(value string) (bool, error) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return false, nil
+	}
+	enabled, err := strconv.ParseBool(value)
+	if err != nil {
+		return false, fmt.Errorf("EMAIL_WORKER_ENABLED must be true or false: %w", err)
+	}
+	return enabled, nil
 }
 
 func main() {
@@ -96,6 +111,32 @@ func main() {
 	queueClient, err := queue.NewClient()
 	if err != nil {
 		telemetry.Log.Warn("Redis unavailable — order emails and rate limiting disabled: " + err.Error())
+	}
+
+	workerEnabled, err := emailWorkerEnabled(os.Getenv("EMAIL_WORKER_ENABLED"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	var stopEmailWorker context.CancelFunc
+	var emailWorkerDone <-chan struct{}
+	if workerEnabled {
+		if queueClient == nil {
+			log.Fatal("EMAIL_WORKER_ENABLED requires a working REDIS_URL")
+		}
+		emailClient := email.NewResendClient()
+		if err := emailClient.ValidateConfiguration(); err != nil {
+			log.Fatalf("Embedded email worker configuration: %v", err)
+		}
+		worker := &workers.EmailWorker{DB: db, Sender: emailClient, APIURL: os.Getenv("API_URL")}
+		workerCtx, cancelWorker := context.WithCancel(context.Background())
+		stopEmailWorker = cancelWorker
+		done := make(chan struct{})
+		emailWorkerDone = done
+		go func() {
+			defer close(done)
+			log.Println("Embedded email worker started")
+			queueClient.Subscribe(workerCtx, queue.QueueEmail, worker.Process)
+		}()
 	}
 
 	r := chi.NewRouter()
@@ -227,11 +268,13 @@ func main() {
 
 	trackingHandler := &handlers.EmailTrackingHandler{DB: db}
 	r.Get("/webhooks/email/open", trackingHandler.HandleOpen)
-	r.Post("/webhooks/resend", trackingHandler.HandleResendWebhook)
+	r.With(appMiddleware.ResendWebhook(os.Getenv("RESEND_WEBHOOK_SECRET"))).
+		Post("/webhooks/resend", trackingHandler.HandleResendWebhook)
 
 	ticketService := &services.TicketService{DB: db}
 	inboundEmailHandler := &handlers.InboundEmailHandler{DB: db, TicketService: ticketService}
-	r.Post("/webhooks/email/inbound", inboundEmailHandler.HandleInboundEmail)
+	r.With(appMiddleware.ResendWebhook(os.Getenv("RESEND_INBOUND_WEBHOOK_SECRET"))).
+		Post("/webhooks/email/inbound", inboundEmailHandler.HandleInboundEmail)
 
 	aiLimiter := ai.NewRedisLimiter(queueClient.Redis(), os.Getenv("AI_QUOTA_SCOPE"))
 	aiClient := ai.NewClient(db, aiLimiter)
@@ -356,11 +399,25 @@ func main() {
 	<-quit
 
 	telemetry.Log.Info("shutting down gracefully")
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	if stopEmailWorker != nil {
+		stopEmailWorker()
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
 	defer cancel()
 
 	if err := server.Shutdown(ctx); err != nil {
-		log.Fatalf("Forced shutdown: %v", err)
+		log.Printf("HTTP shutdown: %v", err)
+		if err := server.Close(); err != nil {
+			log.Printf("HTTP close: %v", err)
+		}
+	}
+
+	if emailWorkerDone != nil {
+		select {
+		case <-emailWorkerDone:
+		case <-ctx.Done():
+			telemetry.Log.Warn("Email worker exceeded the shutdown deadline")
+		}
 	}
 
 	shutdownTracing(ctx)
