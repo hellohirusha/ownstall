@@ -234,15 +234,21 @@ func (s *ProductService) PublishProduct(ctx context.Context, tenantID, productID
 }
 
 type CreateProductInput struct {
-	TenantID     string
-	Name         string
-	Description  string
-	BasePrice    float64
-	ComparePrice *float64
-	Tags         []string
+	TenantID      string
+	Name          string
+	Description   string
+	BasePrice     float64
+	ComparePrice  *float64
+	StockQuantity int
+	Tags          []string
 }
 
 func (s *ProductService) CreateProduct(ctx context.Context, input CreateProductInput) (*models.Product, error) {
+	const maxStockQuantity = 1<<31 - 1
+	if input.StockQuantity < 0 || input.StockQuantity > maxStockQuantity {
+		return nil, fmt.Errorf("stock quantity must be between 0 and %d", maxStockQuantity)
+	}
+
 	if err := s.setTenantContext(ctx, input.TenantID); err != nil {
 		return nil, err
 	}
@@ -277,8 +283,8 @@ func (s *ProductService) CreateProduct(ctx context.Context, input CreateProductI
 	_, err = tx.Exec(ctx, `
         INSERT INTO product_variants
             (product_id, sku, title, price, stock_quantity)
-        VALUES ($1, $2, 'Default', $3, 100)
-    `, productID, sku, input.BasePrice)
+        VALUES ($1, $2, 'Default', $3, $4)
+    `, productID, sku, input.BasePrice, input.StockQuantity)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create default variant: %w", err)
 	}

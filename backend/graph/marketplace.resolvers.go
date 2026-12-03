@@ -12,10 +12,9 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	pgx "github.com/jackc/pgx/v5"
-
 	"github.com/hellohirusha/ownstall/graph/model"
 	appMiddleware "github.com/hellohirusha/ownstall/internal/middleware"
+	pgx "github.com/jackc/pgx/v5"
 )
 
 // UpdateStoreProfile edits the seller's own listing details.
