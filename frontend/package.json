@@ -36,6 +36,7 @@
   "scripts": {
     "start": "react-scripts start",
     "build": "react-scripts build",
+    "lint": "eslint src e2e --ext .ts,.tsx",
     "test": "react-scripts test",
     "eject": "react-scripts eject",
     "test:e2e": "playwright test",
@@ -46,6 +47,15 @@
     "extends": [
       "react-app",
       "react-app/jest"
+    ],
+    "overrides": [
+      {
+        "files": ["e2e/**/*.ts"],
+        "rules": {
+          "jest/valid-title": "off",
+          "testing-library/prefer-screen-queries": "off"
+        }
+      }
     ]
   },
   "jest": {

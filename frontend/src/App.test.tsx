@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { ApolloProvider } from "@apollo/client/react";
 import { apolloClient } from "./lib/apollo";
+import { ThemeProvider } from "./lib/theme";
 import App from "./App";
 
 
@@ -10,11 +11,13 @@ import App from "./App";
 
 function renderAt(path: string) {
   return render(
-    <ApolloProvider client={apolloClient}>
-      <MemoryRouter initialEntries={[path]}>
-        <App />
-      </MemoryRouter>
-    </ApolloProvider>,
+    <ThemeProvider>
+      <ApolloProvider client={apolloClient}>
+        <MemoryRouter initialEntries={[path]}>
+          <App />
+        </MemoryRouter>
+      </ApolloProvider>
+    </ThemeProvider>,
   );
 }
 

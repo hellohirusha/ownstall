@@ -81,7 +81,7 @@ export function LandingPage() {
   return (
     <>
 
-      <section className="bg-brand-gradient">
+      <section className="landing-hero bg-brand-gradient bg-brand-500">
         <div className="max-w-6xl mx-auto px-4 pt-20 pb-24 text-center">
           <span
             className="inline-flex items-center gap-1.5 mb-5 px-3 py-1 bg-white/15

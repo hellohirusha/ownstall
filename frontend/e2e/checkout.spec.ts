@@ -102,7 +102,7 @@ test.describe("Approved stall", () => {
   test("the storefront lists the published product", async ({ page, request }) => {
     const { store, product } = await openStall(request);
 
-    await page.goto(`/store?store=${store.subdomain}`);
+    await page.goto(`/store/${store.subdomain}`);
 
     await expect(page.getByRole("heading", { name: /Welcome to/i })).toBeVisible();
     await expect(

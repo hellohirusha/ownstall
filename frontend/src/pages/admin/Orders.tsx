@@ -71,7 +71,7 @@ export function OrdersPage() {
   return (
     <>
       <AdminNav />
-      <div className="p-6">
+      <div className="p-4 sm:p-6">
         <div className="flex items-center justify-between mb-6">
           <div>
             <h1 className="text-2xl font-bold text-gray-900">Orders</h1>
@@ -99,8 +99,9 @@ export function OrdersPage() {
             </p>
           </div>
         ) : (
-          <div className="bg-white rounded-xl border border-gray-100 overflow-hidden">
-            <table className="w-full text-sm">
+          <div className="bg-white rounded-xl border border-gray-100">
+            <div className="overflow-x-auto rounded-xl">
+              <table className="w-full min-w-[680px] text-sm">
               <thead>
                 <tr className="border-b border-gray-100 bg-gray-50">
                   <th className="text-left px-4 py-3 font-medium text-gray-600">
@@ -161,7 +162,8 @@ export function OrdersPage() {
                   );
                 })}
               </tbody>
-            </table>
+              </table>
+            </div>
           </div>
         )}
       </div>

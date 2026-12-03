@@ -11,11 +11,12 @@ import {
   Store,
 } from "lucide-react";
 import { Logo } from "./Logo";
+import { ThemeToggle } from "./ThemeToggle";
 import { StoreStatusBanner } from "./StoreStatusBanner";
 import { clearSession, getSessionUser } from "../lib/session";
 
 const linkClass = ({ isActive }: { isActive: boolean; }) =>
-  `flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${isActive
+  `flex shrink-0 items-center justify-start gap-2 rounded-lg px-2 py-2 text-xs font-medium whitespace-nowrap transition-colors sm:gap-1.5 sm:px-2.5 sm:text-sm xl:px-3 ${isActive
     ? "bg-brand-600 text-white"
     : "text-ink-600 hover:text-ink-900 hover:bg-ink-100"
   }`;
@@ -43,30 +44,35 @@ export function AdminNav() {
   return (
     <>
       <header className="sticky top-0 z-10 bg-white border-b border-ink-200">
-        <div className="max-w-6xl mx-auto px-4 py-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="mx-auto flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-2 px-3 py-3 sm:px-4 lg:px-6">
           <div className="shrink-0">
             <Logo size={28} />
           </div>
 
-          <nav className="order-3 sm:order-none w-full sm:w-auto min-w-0 flex items-center gap-1 overflow-x-auto">
+          <nav className="order-3 grid w-full grid-cols-2 gap-1 sm:grid-cols-4 xl:order-none xl:flex xl:min-w-0 xl:flex-1 xl:flex-wrap xl:items-center xl:justify-center xl:gap-1">
             {SECTIONS.map(({ to, icon: Icon, label }) => (
               <NavLink key={to} to={to} className={linkClass}>
                 <Icon size={16} />
-                <span className="whitespace-nowrap">{label}</span>
+                <span className="whitespace-nowrap text-xs leading-tight sm:text-sm">
+                  {label}
+                </span>
               </NavLink>
             ))}
           </nav>
 
-          <div className="order-2 sm:order-none flex items-center gap-3">
+          <div className="order-2 ml-auto flex shrink-0 items-center gap-2 xl:order-none xl:ml-0 xl:gap-3">
             {user?.email && (
-              <span className="hidden lg:block text-sm text-ink-500 truncate max-w-[180px]">
+              <span className="hidden whitespace-nowrap text-sm text-ink-500 xl:inline">
                 {user.email}
               </span>
             )}
+            <ThemeToggle />
             <button
               onClick={handleSignOut}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium
-                       text-ink-600 hover:text-ink-900 hover:bg-ink-100 transition-colors"
+              aria-label="Sign out"
+              className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2
+                         text-sm font-medium text-ink-600 transition-colors
+                         hover:bg-ink-100 hover:text-ink-900"
             >
               <LogOut size={16} />
               <span className="hidden sm:inline">Sign out</span>

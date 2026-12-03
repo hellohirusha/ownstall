@@ -40,8 +40,13 @@ export function LogoMark({
         <circle cx={RING_CX} cy={RING_CY} r={RING_R_IN} fill="black" />
       </mask>
 
-      <rect width="48" height="48" rx="11" fill="#111111" />
-      <rect width="48" height="48" fill="#ffffff" mask={`url(#${maskId})`} />
+      <rect width="48" height="48" rx="11" fill="var(--logo-background)" />
+      <rect
+        width="48"
+        height="48"
+        fill="var(--logo-foreground)"
+        mask={`url(#${maskId})`}
+      />
     </svg>
   );
 }
