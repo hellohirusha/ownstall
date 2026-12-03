@@ -31,7 +31,7 @@ one and you must restart `npm start` or rebuild.
 | ----------------------------------- | -------- | ------------------------------------------------------------------------------------------------------- |
 | `/`                                 | public   | Landing page                                                                                            |
 | `/stores`                           | public   | Stall directory — search, category, sort, paging. State lives in the URL, so a result page is shareable |
-| `/store?store=<subdomain>`          | public   | A stall's storefront                                                                                    |
+| `/store/:subdomain`                 | public   | A stall's storefront                                                                                    |
 | `/cart`, `/order/success`           | public   | Guest or signed-in checkout                                                                             |
 | `/about`, `/contact`                | public   | Company pages                                                                                           |
 | `/terms`, `/privacy`                | public   | Legal                                                                                                   |

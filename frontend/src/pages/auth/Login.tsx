@@ -64,12 +64,11 @@ export function Login() {
           <h2 className="text-xl font-semibold mb-6">Store sign in</h2>
 
           <p className="mb-6 text-xs leading-relaxed text-gray-500">
-            For now, stores are available at{" "}
+            Storefront links use this format:{" "}
             <span className="font-medium break-all">
-              ownstall.hirusha.space/store?store=yourstore
+              ownstall.hirusha.space/store/yourstore
             </span>
-            . When Ownstall launches in production, stores are planned to
-            receive their own subdomains automatically.
+            .
           </p>
 
           {error && (

@@ -101,6 +101,12 @@ export const LOGIN_PATH: Record<SessionScope, string> = {
   admin: "/platform/login",
 };
 
+export const HOME_PATH: Record<SessionScope, string> = {
+  tenant: "/admin/products",
+  buyer: "/account",
+  admin: "/platform",
+};
+
 const API_URL = process.env.REACT_APP_API_URL || "http://localhost:8080";
 
 

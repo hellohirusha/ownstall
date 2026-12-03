@@ -12,7 +12,7 @@ Ownstall is a marketplace for independent sellers. Sellers manage their own stal
 
 New stalls require platform approval before they appear in the directory or accept orders. Sellers can update their stall profile and submit it for review. Buyers can check out without an account; orders can be associated with an account created using the same email address.
 
-The web application is available at [ownstall.hirusha.space](https://ownstall.hirusha.space). A stall's current address follows `https://ownstall.hirusha.space/store?store=<store-name>`. Automatic seller subdomains are planned for a future production release.
+The web application is available at [ownstall.hirusha.space](https://ownstall.hirusha.space). A stall's storefront is available at `https://ownstall.hirusha.space/store/<store-name>`.
 
 ## Features
 

@@ -3,7 +3,8 @@ import { ArrowLeft, Trash2, Minus, Plus, ShoppingBag, Loader2 } from "lucide-rea
 import { useState } from "react";
 import toast from "react-hot-toast";
 import { useCart } from "../../lib/cart";
-import { getAccessToken, getSessionUser } from "../../lib/session";
+import { getSessionUser } from "../../lib/session";
+import { createCheckoutSession } from "../../lib/checkout";
 
 export function CartPage() {
   const navigate = useNavigate();
@@ -28,36 +29,18 @@ export function CartPage() {
 
 
 
-      const token = getAccessToken("buyer");
-      const res = await fetch(
-        `${process.env.REACT_APP_API_URL}/api/checkout/session`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          },
-          body: JSON.stringify({
-            items: items.map((i) => ({
-              variant_id: i.variantId,
-              quantity: i.quantity,
-            })),
-            customer_email: email,
-          }),
-        },
+      const checkoutURL = await createCheckoutSession(
+        items.map((item) => ({
+          variantId: item.variantId,
+          quantity: item.quantity,
+        })),
+        email,
       );
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        toast.error(data.error || "Checkout failed");
-        return;
-      }
-
-
-      window.location.href = data.checkout_url;
-    } catch {
-      toast.error("Failed to start checkout");
+      window.location.href = checkoutURL;
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Failed to start checkout",
+      );
     } finally {
       setLoading(false);
     }
@@ -87,7 +70,7 @@ export function CartPage() {
     <div className="min-h-screen bg-gray-50">
       <div className="max-w-2xl mx-auto px-4 py-8">
         <Link
-          to="/store"
+          to="/stores"
           className="inline-flex items-center gap-1.5 text-sm text-gray-500
                      hover:text-gray-900 transition-colors mb-4"
         >
