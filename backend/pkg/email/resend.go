@@ -236,6 +236,11 @@ func WrapOrderConfirmation(content string, variables map[string]string) string {
 	if supportEmail == "" {
 		supportEmail = "hello@ownstall.app"
 	}
+	trackingURL := strings.TrimSpace(variables["TrackingURL"])
+	if trackingURL != "" {
+		trackingURL = html.EscapeString(trackingURL)
+		content += fmt.Sprintf(`<p style="margin:24px 0 0;"><a href="%s" style="display:inline-block;padding:12px 18px;background:#171717;border-radius:6px;color:#ffffff;font-size:14px;font-weight:600;text-decoration:none;">Track your order</a></p>`, trackingURL)
+	}
 
 	storeName := html.EscapeString(plainStoreName)
 	storeURL = html.EscapeString(storeURL)
