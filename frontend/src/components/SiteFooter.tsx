@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import { Mail, MapPin } from "lucide-react";
 import { LogoMark } from "./Logo";
 
-const CONTACT_EMAIL = "hello@ownstall.app";
+const CONTACT_EMAIL = "hello@ownstall.hirusha.space";
 
 
 
@@ -65,10 +65,10 @@ export function SiteFooter() {
             <div className="mt-4 space-y-1.5 text-sm text-ink-500">
               <a
                 href={`mailto:${CONTACT_EMAIL}`}
-                className="flex items-center gap-2 hover:text-brand-700 transition-colors"
+                className="flex items-center gap-2"
               >
                 <Mail size={14} />
-                {CONTACT_EMAIL}
+                <span className="inline-text-link">{CONTACT_EMAIL}</span>
               </a>
               <p className="flex items-center gap-2">
                 <MapPin size={14} />

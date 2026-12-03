@@ -154,7 +154,7 @@ func (s *EmailService) SendOrderConfirmation(ctx context.Context, tenantID, orde
 	}
 	supportEmail := strings.TrimSpace(os.Getenv("PLATFORM_SUPPORT_EMAIL"))
 	if supportEmail == "" {
-		supportEmail = "hello@ownstall.app"
+		supportEmail = "hello@ownstall.hirusha.space"
 	}
 	storeURL := frontendURL + "/store/" + url.PathEscape(subdomain)
 

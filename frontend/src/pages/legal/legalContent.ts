@@ -127,7 +127,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
   {
     heading: "7. Contacting us",
     body: [
-      "Privacy questions and requests go to hello@ownstall.app.",
+      "Privacy questions and requests go to hello@ownstall.hirusha.space.",
     ],
   },
 ];

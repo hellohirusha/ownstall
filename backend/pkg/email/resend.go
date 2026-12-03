@@ -234,7 +234,7 @@ func WrapOrderConfirmation(content string, variables map[string]string) string {
 	}
 	supportEmail := strings.TrimSpace(variables["SupportEmail"])
 	if supportEmail == "" {
-		supportEmail = "hello@ownstall.app"
+		supportEmail = "hello@ownstall.hirusha.space"
 	}
 	trackingURL := strings.TrimSpace(variables["TrackingURL"])
 	if trackingURL != "" {
