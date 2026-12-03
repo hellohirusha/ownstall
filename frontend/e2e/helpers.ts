@@ -103,6 +103,7 @@ export async function createPublishedProduct(
         name,
         description: "A die-cut vinyl sticker that exists to be tested.",
         basePrice: price,
+        stockQuantity: 100,
         tags: ["e2e"],
       },
     },

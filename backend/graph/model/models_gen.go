@@ -128,11 +128,12 @@ type CreateCampaignInput struct {
 }
 
 type CreateProductInput struct {
-	Name         string   `json:"name"`
-	Description  *string  `json:"description,omitempty"`
-	BasePrice    float64  `json:"basePrice"`
-	ComparePrice *float64 `json:"comparePrice,omitempty"`
-	Tags         []string `json:"tags,omitempty"`
+	Name          string   `json:"name"`
+	Description   *string  `json:"description,omitempty"`
+	BasePrice     float64  `json:"basePrice"`
+	ComparePrice  *float64 `json:"comparePrice,omitempty"`
+	StockQuantity int32    `json:"stockQuantity"`
+	Tags          []string `json:"tags,omitempty"`
 }
 
 type CreateServiceInput struct {

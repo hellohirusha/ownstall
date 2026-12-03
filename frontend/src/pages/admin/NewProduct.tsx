@@ -26,6 +26,8 @@ const ADD_PRODUCT_IMAGE = gql`
   }
 `;
 
+const MAX_STOCK_QUANTITY = 2_147_483_647;
+
 export function NewProductPage() {
   const navigate = useNavigate();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -39,6 +41,7 @@ export function NewProductPage() {
     description: "",
     basePrice: "",
     comparePrice: "",
+    stockQuantity: "",
   });
 
   const [addProductImage] = useMutation<{
@@ -115,6 +118,17 @@ export function NewProductPage() {
       return;
     }
 
+    const stockQuantity = Number(form.stockQuantity);
+    if (
+      form.stockQuantity.trim() === "" ||
+      !Number.isSafeInteger(stockQuantity) ||
+      stockQuantity < 0 ||
+      stockQuantity > MAX_STOCK_QUANTITY
+    ) {
+      toast.error("Enter a whole stock quantity between 0 and 2,147,483,647");
+      return;
+    }
+
     createProduct({
       variables: {
         input: {
@@ -124,6 +138,7 @@ export function NewProductPage() {
           comparePrice: form.comparePrice
             ? parseFloat(form.comparePrice)
             : null,
+          stockQuantity,
           tags,
         },
       },
@@ -203,6 +218,27 @@ export function NewProductPage() {
               % off — discount badge will show on storefront
             </p>
           )}
+        </div>
+
+
+        <div className="bg-white rounded-xl border border-gray-100 p-5 space-y-3">
+          <h2 className="font-semibold text-gray-900">Inventory</h2>
+          <Input
+            label="Available stock *"
+            type="number"
+            min="0"
+            max={MAX_STOCK_QUANTITY}
+            step="1"
+            value={form.stockQuantity}
+            onChange={(e) =>
+              setForm((p) => ({ ...p, stockQuantity: e.target.value }))
+            }
+            placeholder="e.g. 25"
+            required
+          />
+          <p className="text-xs text-gray-500">
+            Enter the number of units available. Use 0 to mark the product out of stock.
+          </p>
         </div>
 
 

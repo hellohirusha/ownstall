@@ -269,7 +269,7 @@ export function StoreFinderPage() {
           {stores.map((store) => (
             <Link
               key={store.id}
-              to={`/store?store=${store.subdomain}`}
+              to={`/store/${encodeURIComponent(store.subdomain)}`}
               className="group rounded-2xl border border-ink-200 bg-white p-5 shadow-card
                          hover:border-brand-400 hover:shadow-lift transition-all"
             >

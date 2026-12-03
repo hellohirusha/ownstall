@@ -172,6 +172,7 @@ input CreateProductInput {
   description: String
   basePrice: Float!
   comparePrice: Float
+  stockQuantity: Int!
   tags: [String!]
 }
 

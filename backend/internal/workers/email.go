@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -63,11 +64,11 @@ func (w *EmailWorker) Process(ctx context.Context, job *queue.Job) error {
 		return nil
 	}
 
-	var subject, htmlBody string
+	var slug, subject, htmlBody string
 	if err := w.DB.QueryRow(ctx, `
-        SELECT subject, html_body FROM email_templates
+        SELECT slug, subject, html_body FROM email_templates
         WHERE id = $1 AND tenant_id = $2
-    `, payload.TemplateID, payload.TenantID).Scan(&subject, &htmlBody); err != nil {
+	`, payload.TemplateID, payload.TenantID).Scan(&slug, &subject, &htmlBody); err != nil {
 		return fmt.Errorf("template %s not found: %w", payload.TemplateID, err)
 	}
 
@@ -79,7 +80,15 @@ func (w *EmailWorker) Process(ctx context.Context, job *queue.Job) error {
 	if err != nil {
 		return fmt.Errorf("body render error: %w", err)
 	}
+	if slug == "order_confirmation" {
+		// Older tenants keep their seeded template in the database. Normalize the
+		// empty-name greeting at send time so those templates render without a gap.
+		renderedBody = strings.ReplaceAll(renderedBody, "Hi ,", "Hi,")
+	}
 	renderedBody += email.OpenTrackingPixel(w.APIURL, payload.LogID)
+	if slug == "order_confirmation" {
+		renderedBody = email.WrapOrderConfirmation(renderedBody, payload.Variables)
+	}
 
 	to := payload.ToEmail
 	if payload.ToName != "" {

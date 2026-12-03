@@ -145,11 +145,12 @@ func (r *mutationResolver) CreateProduct(ctx context.Context, input model.Create
 	tenantID := appMiddleware.GetTenantID(ctx)
 
 	p, err := r.ProductService.CreateProduct(ctx, services.CreateProductInput{
-		TenantID:    tenantID,
-		Name:        input.Name,
-		Description: stringValue(input.Description),
-		BasePrice:   input.BasePrice,
-		Tags:        input.Tags,
+		TenantID:      tenantID,
+		Name:          input.Name,
+		Description:   stringValue(input.Description),
+		BasePrice:     input.BasePrice,
+		StockQuantity: int(input.StockQuantity),
+		Tags:          input.Tags,
 	})
 	if err != nil {
 		return nil, err

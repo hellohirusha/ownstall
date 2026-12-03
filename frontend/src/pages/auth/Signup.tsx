@@ -127,7 +127,7 @@ export function Signup() {
               <p className="mt-1 text-xs text-gray-500 break-all">
                 Your store's current address:{" "}
                 <span className="font-medium">
-                  ownstall.hirusha.space/store?store={encodeURIComponent(form.subdomain || "yourstore")}
+                  ownstall.hirusha.space/store/{encodeURIComponent(form.subdomain || "yourstore")}
                 </span>
               </p>
               <p className="mt-1 text-xs text-gray-500">

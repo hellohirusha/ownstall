@@ -15,6 +15,7 @@ const COLUMNS: {
       heading: "Marketplace",
       links: [
         { label: "Browse stalls", to: "/stores" },
+        { label: "Track an order", to: "/order/track" },
         { label: "Create an account", to: "/account/signup" },
         { label: "Buyer sign in", to: "/account/login" },
       ],

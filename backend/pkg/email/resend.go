@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"html"
 	"html/template"
 	"net/http"
 	"net/mail"
@@ -149,6 +150,10 @@ func RenderTemplate(templateStr string, data map[string]string) (string, error) 
 
 	tmplData := make(map[string]interface{})
 	for k, v := range data {
+		if k == "OrderItems" {
+			tmplData[k] = template.HTML(v)
+			continue
+		}
 		tmplData[k] = v
 	}
 
@@ -212,4 +217,69 @@ func WrapWithLayout(content, storeName, previewText string) string {
 		content,
 		storeName,
 	)
+}
+
+func WrapOrderConfirmation(content string, variables map[string]string) string {
+	plainStoreName := strings.TrimSpace(variables["StoreName"])
+	if plainStoreName == "" {
+		plainStoreName = "your store"
+	}
+	storeURL := strings.TrimSpace(variables["StoreURL"])
+	platformURL := strings.TrimSpace(variables["PlatformURL"])
+	if platformURL == "" {
+		platformURL = "https://ownstall.hirusha.space"
+	}
+	if storeURL == "" {
+		storeURL = platformURL
+	}
+	supportEmail := strings.TrimSpace(variables["SupportEmail"])
+	if supportEmail == "" {
+		supportEmail = "hello@ownstall.app"
+	}
+	trackingURL := strings.TrimSpace(variables["TrackingURL"])
+	if trackingURL != "" {
+		trackingURL = html.EscapeString(trackingURL)
+		content += fmt.Sprintf(`<p style="margin:24px 0 0;"><a href="%s" style="display:inline-block;padding:12px 18px;background:#171717;border-radius:6px;color:#ffffff;font-size:14px;font-weight:600;text-decoration:none;">Track your order</a></p>`, trackingURL)
+	}
+
+	storeName := html.EscapeString(plainStoreName)
+	storeURL = html.EscapeString(storeURL)
+	platformURL = html.EscapeString(platformURL)
+	supportEmail = html.EscapeString(supportEmail)
+	previewText := html.EscapeString("Thanks for your order from " + plainStoreName + ". We are getting it ready.")
+
+	return fmt.Sprintf(`<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Order confirmed from %s</title>
+</head>
+<body style="margin:0;padding:0;background:#f4f5f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#171717;">
+    <div style="display:none;max-height:0;overflow:hidden;opacity:0;">%s</div>
+    <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" style="background:#f4f5f7;padding:32px 16px;">
+        <tr><td align="center">
+            <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%%;max-width:600px;background:#ffffff;border:1px solid #e8e9ec;border-radius:12px;overflow:hidden;">
+                <tr>
+                    <td style="padding:22px 32px;border-bottom:1px solid #eeeeef;">
+                        <table role="presentation" width="100%%" cellpadding="0" cellspacing="0"><tr>
+                            <td><a href="%s" style="color:#171717;text-decoration:none;font-size:20px;font-weight:700;letter-spacing:-.4px;">Ownstall</a></td>
+                            <td align="right" style="color:#777;font-size:11px;font-weight:700;letter-spacing:1px;">ORDER UPDATE</td>
+                        </tr></table>
+                        <p style="margin:8px 0 0;color:#666;font-size:13px;">An order from <a href="%s" style="color:#333;font-weight:600;text-decoration:none;">%s</a></p>
+                    </td>
+                </tr>
+                <tr><td style="padding:32px;">%s</td></tr>
+                <tr>
+                    <td style="padding:24px 32px;background:#fafafa;border-top:1px solid #eeeeef;">
+                        <p style="margin:0 0 8px;color:#333;font-size:13px;font-weight:600;">Thank you for shopping with %s.</p>
+                        <p style="margin:0 0 12px;color:#666;font-size:12px;line-height:1.6;">For order details, visit <a href="%s" style="color:#333;text-decoration:underline;">%s</a>. Ownstall marketplace support: <a href="mailto:%s" style="color:#333;text-decoration:underline;">%s</a>.</p>
+                        <p style="margin:0;color:#999;font-size:11px;line-height:1.6;">This order update was sent through <a href="%s" style="color:#777;text-decoration:none;">Ownstall</a>, a marketplace for independent stalls.</p>
+                    </td>
+                </tr>
+            </table>
+        </td></tr>
+    </table>
+</body>
+</html>`, storeName, previewText, platformURL, storeURL, storeName, content, storeName, storeURL, storeName, supportEmail, supportEmail, platformURL)
 }

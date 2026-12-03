@@ -139,7 +139,7 @@ export function AccountHome() {
               <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
                 <div>
                   <Link
-                    to={`/store?store=${order.storeSubdomain}`}
+                    to={`/store/${encodeURIComponent(order.storeSubdomain)}`}
                     className="font-semibold text-ink-900 hover:text-brand-700 transition-colors"
                   >
                     {order.storeName}
@@ -152,7 +152,7 @@ export function AccountHome() {
                     })}
                     {" · "}
                     <span className="font-mono">
-                      {order.id.slice(-8).toUpperCase()}
+                      {order.id.slice(0, 8).toUpperCase()}
                     </span>
                   </p>
                 </div>

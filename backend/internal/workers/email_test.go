@@ -46,6 +46,7 @@ type workerStore struct {
 	suppressed     int
 	suppressionErr error
 	templateErr    error
+	slug           string
 	subject        string
 	body           string
 	queries        []workerQuery
@@ -57,7 +58,7 @@ func (s *workerStore) QueryRow(_ context.Context, sql string, args ...any) pgx.R
 	if strings.Contains(sql, "email_suppressions") {
 		return workerRow{values: []any{s.suppressed}, err: s.suppressionErr}
 	}
-	return workerRow{values: []any{s.subject, s.body}, err: s.templateErr}
+	return workerRow{values: []any{s.slug, s.subject, s.body}, err: s.templateErr}
 }
 
 func (s *workerStore) Exec(_ context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
@@ -124,6 +125,52 @@ func TestEmailWorkerProcessesQueuedEmail(t *testing.T) {
 	}
 	if store.updates[0].args[0] != "resend-1" || !strings.Contains(store.updates[0].sql, "status = 'sent'") {
 		t.Fatalf("missing delivery log: %+v", store.updates[0])
+	}
+}
+
+func TestEmailWorkerWrapsOrderConfirmationAndFixesEmptyGreeting(t *testing.T) {
+	store := &workerStore{
+		slug:    "order_confirmation",
+		subject: "Your order is confirmed",
+		body:    `<p>Hi {{.CustomerName}}, thanks for your order from {{.StoreName}}.</p>`,
+	}
+	sender := &workerSender{}
+	worker := &EmailWorker{DB: store, Sender: sender}
+	payload, err := json.Marshal(queue.EmailJobPayload{
+		TenantID: "tenant-1", TemplateID: "template-1", ToEmail: "buyer@example.com",
+		Variables: map[string]string{
+			"CustomerName": "",
+			"StoreName":    "Coffee Mugs",
+			"StoreURL":     "https://ownstall.example/store/coffee-mugs",
+			"PlatformURL":  "https://ownstall.example",
+			"SupportEmail": "help@ownstall.example",
+			"TrackingURL":  "https://ownstall.example/order/track?order_number=12345678",
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := worker.Process(context.Background(), &queue.Job{ID: "order-job", Payload: payload}); err != nil {
+		t.Fatal(err)
+	}
+
+	if len(sender.requests) != 1 {
+		t.Fatalf("sent %d emails, want one", len(sender.requests))
+	}
+	body := sender.requests[0].HTML
+	for _, expected := range []string{
+		"<!DOCTYPE html>",
+		"Hi, thanks for your order from Coffee Mugs.",
+		"ORDER UPDATE",
+		"https://ownstall.example/order/track?order_number=12345678",
+		"Ownstall marketplace support",
+	} {
+		if !strings.Contains(body, expected) {
+			t.Errorf("order confirmation email missing %q: %s", expected, body)
+		}
+	}
+	if strings.Contains(body, "Hi ,") {
+		t.Fatalf("empty customer name left a gap before the comma: %s", body)
 	}
 }
 

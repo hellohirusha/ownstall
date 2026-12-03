@@ -16647,7 +16647,7 @@ func (ec *executionContext) unmarshalInputCreateProductInput(ctx context.Context
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"name", "description", "basePrice", "comparePrice", "tags"}
+	fieldsInOrder := [...]string{"name", "description", "basePrice", "comparePrice", "stockQuantity", "tags"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -16682,6 +16682,13 @@ func (ec *executionContext) unmarshalInputCreateProductInput(ctx context.Context
 				return it, err
 			}
 			it.ComparePrice = data
+		case "stockQuantity":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("stockQuantity"))
+			data, err := ec.unmarshalNInt2int32(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.StockQuantity = data
 		case "tags":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("tags"))
 			data, err := ec.unmarshalOString2ᚕstringᚄ(ctx, v)

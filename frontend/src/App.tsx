@@ -1,5 +1,12 @@
-import { Routes, Route, Navigate, Outlet } from "react-router-dom";
+import {
+  Routes,
+  Route,
+  Navigate,
+  Outlet,
+  useSearchParams,
+} from "react-router-dom";
 import { RequireAuth } from "./components/RequireAuth";
+import { RequireSignedOut } from "./components/RequireSignedOut";
 import { PublicLayout } from "./components/PublicLayout";
 import { LandingPage } from "./pages/Landing";
 import { AboutPage } from "./pages/company/About";
@@ -31,6 +38,18 @@ import { StorefrontPage } from "./pages/store/Storefront";
 import { ProductDetailPage } from "./pages/store/ProductDetail";
 import { CartPage } from "./pages/store/Cart";
 import { OrderSuccessPage } from "./pages/store/OrderSuccess";
+import { OrderTrackingPage } from "./pages/store/OrderTracking";
+
+function LegacyStorefrontRedirect() {
+  const [params] = useSearchParams();
+  const subdomain = params.get("store")?.trim();
+
+  return subdomain ? (
+    <Navigate to={`/store/${encodeURIComponent(subdomain)}`} replace />
+  ) : (
+    <Navigate to="/stores" replace />
+  );
+}
 
 function App() {
   return (
@@ -43,6 +62,7 @@ function App() {
         <Route path="/terms" element={<TermsPage />} />
         <Route path="/privacy" element={<PrivacyPage />} />
         <Route path="/stores" element={<StoreFinderPage />} />
+        <Route path="/order/track" element={<OrderTrackingPage />} />
 
 
         <Route
@@ -55,16 +75,39 @@ function App() {
         />
       </Route>
 
-      <Route path="/signup" element={<Signup />} />
-      <Route path="/login" element={<Login />} />
+      <Route
+        element={
+          <RequireSignedOut scope="tenant">
+            <Outlet />
+          </RequireSignedOut>
+        }
+      >
+        <Route path="/signup" element={<Signup />} />
+        <Route path="/login" element={<Login />} />
+      </Route>
 
 
-      <Route path="/account/login" element={<BuyerLogin />} />
-      <Route path="/account/signup" element={<BuyerSignup />} />
+      <Route
+        element={
+          <RequireSignedOut scope="buyer">
+            <Outlet />
+          </RequireSignedOut>
+        }
+      >
+        <Route path="/account/login" element={<BuyerLogin />} />
+        <Route path="/account/signup" element={<BuyerSignup />} />
+      </Route>
 
 
 
-      <Route path="/platform/login" element={<PlatformLogin />} />
+      <Route
+        path="/platform/login"
+        element={
+          <RequireSignedOut scope="admin">
+            <PlatformLogin />
+          </RequireSignedOut>
+        }
+      />
       <Route
         path="/platform"
         element={
@@ -111,7 +154,8 @@ function App() {
       </Route>
 
 
-      <Route path="/store" element={<StorefrontPage />} />
+      <Route path="/store" element={<LegacyStorefrontRedirect />} />
+      <Route path="/store/:subdomain" element={<StorefrontPage />} />
       <Route
         path="/store/:subdomain/products/:slug"
         element={<ProductDetailPage />}

@@ -99,6 +99,7 @@ export function setup() {
         name: `Load Test Sticker ${stamp}`,
         description: "A product that exists only to be read under load.",
         basePrice: 4.99,
+        stockQuantity: 1000000,
         tags: ["loadtest"],
       },
     },

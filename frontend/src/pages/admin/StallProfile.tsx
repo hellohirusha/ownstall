@@ -258,7 +258,7 @@ export function StallProfilePage() {
             <div className="flex items-center gap-2">
               {store.status === "approved" && (
                 <Link
-                  to={`/store?store=${store.subdomain}`}
+                  to={`/store/${encodeURIComponent(store.subdomain)}`}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium
                              text-ink-600 hover:text-ink-900 transition-colors"
                 >

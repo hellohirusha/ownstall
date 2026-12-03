@@ -30,6 +30,9 @@ export function SiteHeader({ showCart = true }: SiteHeaderProps) {
           <NavLink to="/stores" className={navLinkClass}>
             Browse stalls
           </NavLink>
+          <NavLink to="/order/track" className={navLinkClass}>
+            Track order
+          </NavLink>
           <NavLink to="/about" className={navLinkClass}>
             About
           </NavLink>

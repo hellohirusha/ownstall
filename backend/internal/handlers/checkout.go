@@ -40,6 +40,7 @@ func (h *CheckoutHandler) CreateCheckoutSession(w http.ResponseWriter, r *http.R
 		SuccessURL    string     `json:"success_url"`
 		CancelURL     string     `json:"cancel_url"`
 		CustomerEmail string     `json:"customer_email"`
+		BuyNow        bool       `json:"buy_now"`
 	}
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -105,13 +106,24 @@ func (h *CheckoutHandler) CreateCheckoutSession(w http.ResponseWriter, r *http.R
 		})
 	}
 
-	successURL := req.SuccessURL
 	cancelURL := req.CancelURL
-	if successURL == "" {
-		successURL = fmt.Sprintf("%s/order/success?session_id={CHECKOUT_SESSION_ID}", os.Getenv("FRONTEND_URL"))
-	}
 	if cancelURL == "" {
 		cancelURL = fmt.Sprintf("%s/cart", os.Getenv("FRONTEND_URL"))
+	}
+
+	orderID, err := h.createPendingOrder(r.Context(), tenantID, buyerID, req.CustomerEmail, req.Items)
+	if err != nil {
+		http.Error(w, `{"error":"failed to create order"}`, http.StatusInternalServerError)
+		return
+	}
+
+	successURL := req.SuccessURL
+	if successURL == "" {
+		successURL = fmt.Sprintf("%s/order/success?session_id={CHECKOUT_SESSION_ID}&order_id=%s",
+			strings.TrimRight(os.Getenv("FRONTEND_URL"), "/"), orderID)
+		if req.BuyNow {
+			successURL += "&preserve_cart=true"
+		}
 	}
 
 	params := &stripe.CheckoutSessionParams{
@@ -126,12 +138,6 @@ func (h *CheckoutHandler) CreateCheckoutSession(w http.ResponseWriter, r *http.R
 			"tenant_id": tenantID,
 			"buyer_id":  buyerID,
 		},
-	}
-
-	orderID, err := h.createPendingOrder(r.Context(), tenantID, buyerID, req.CustomerEmail, req.Items)
-	if err != nil {
-		http.Error(w, `{"error":"failed to create order"}`, http.StatusInternalServerError)
-		return
 	}
 
 	params.Metadata["order_id"] = orderID

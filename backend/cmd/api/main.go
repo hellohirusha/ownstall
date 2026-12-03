@@ -193,6 +193,7 @@ func main() {
 		Manufacturing: manufacturingService,
 		Push:          pushService,
 	}
+	orderTrackingHandler := &handlers.OrderTrackingHandler{DB: db}
 	uploadHandler := &handlers.UploadHandler{Storage: storage.NewCloudinaryService()}
 
 	campaignService := &services.CampaignService{DB: db, Queue: queueClient}
@@ -259,6 +260,7 @@ func main() {
 
 		r.With(appMiddleware.AuthOptional).
 			Post("/checkout/session", checkoutHandler.CreateCheckoutSession)
+		r.Post("/orders/track", orderTrackingHandler.Track)
 		r.Get("/", func(w http.ResponseWriter, r *http.Request) {
 			_, _ = w.Write([]byte(`{"message":"Ownstall API"}`))
 		})

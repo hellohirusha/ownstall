@@ -3,6 +3,9 @@ package services
 import (
 	"context"
 	"fmt"
+	"html"
+	"net/url"
+	"os"
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -30,7 +33,7 @@ func (s *EmailService) SeedSystemTemplates(ctx context.Context, tenantID string)
 			Description: "Sent automatically when a customer pays",
 			Subject:     "Your order #{{.OrderNumber}} is confirmed! 🎉",
 			HTMLBody:    orderConfirmationHTML,
-			Variables:   []string{"CustomerName", "OrderNumber", "OrderTotal", "OrderItems", "StoreName", "TrackingURL"},
+			Variables:   []string{"CustomerName", "OrderNumber", "OrderTotal", "OrderItems", "StoreName", "StoreURL", "PlatformURL", "SupportEmail", "TrackingURL"},
 		},
 		{
 			Name:        "Welcome Email",
@@ -135,8 +138,25 @@ func (s *EmailService) SendOrderConfirmation(ctx context.Context, tenantID, orde
 		return fmt.Errorf("order %s not found: %w", orderID, err)
 	}
 
-	var storeName string
-	_ = s.DB.QueryRow(ctx, "SELECT name FROM tenants WHERE id = $1", tenantID).Scan(&storeName)
+	var storeName, subdomain string
+	if err := s.DB.QueryRow(ctx, "SELECT name, subdomain FROM tenants WHERE id = $1", tenantID).Scan(&storeName, &subdomain); err != nil {
+		return fmt.Errorf("store %s not found: %w", tenantID, err)
+	}
+
+	orderItems, err := s.orderItemsHTML(ctx, orderID)
+	if err != nil {
+		return err
+	}
+
+	frontendURL := strings.TrimRight(strings.TrimSpace(os.Getenv("FRONTEND_URL")), "/")
+	if frontendURL == "" {
+		frontendURL = "https://ownstall.hirusha.space"
+	}
+	supportEmail := strings.TrimSpace(os.Getenv("PLATFORM_SUPPORT_EMAIL"))
+	if supportEmail == "" {
+		supportEmail = "hello@ownstall.app"
+	}
+	storeURL := frontendURL + "/store/" + url.PathEscape(subdomain)
 
 	return s.SendTransactional(ctx, tenantID, "order_confirmation",
 		order.CustomerEmail,
@@ -145,10 +165,50 @@ func (s *EmailService) SendOrderConfirmation(ctx context.Context, tenantID, orde
 			"CustomerName": order.CustomerName,
 			"OrderNumber":  order.Number,
 			"OrderTotal":   fmt.Sprintf("$%.2f", order.Total),
+			"OrderItems":   orderItems,
 			"StoreName":    storeName,
+			"StoreURL":     storeURL,
+			"PlatformURL":  frontendURL,
+			"SupportEmail": supportEmail,
+			"TrackingURL":  frontendURL + "/order/track?order_number=" + url.QueryEscape(strings.TrimPrefix(order.Number, "#")),
 		},
 		WithOrderID(orderID),
 	)
+}
+
+func (s *EmailService) orderItemsHTML(ctx context.Context, orderID string) (string, error) {
+	rows, err := s.DB.Query(ctx, `
+		SELECT product_name, variant_title, quantity, total_price
+		FROM order_items
+		WHERE order_id = $1
+		ORDER BY created_at, id
+	`, orderID)
+	if err != nil {
+		return "", fmt.Errorf("failed to load items for order %s: %w", orderID, err)
+	}
+	defer rows.Close()
+
+	var items strings.Builder
+	for rows.Next() {
+		var productName, variantTitle string
+		var quantity int
+		var total float64
+		if err := rows.Scan(&productName, &variantTitle, &quantity, &total); err != nil {
+			return "", fmt.Errorf("failed to read items for order %s: %w", orderID, err)
+		}
+
+		items.WriteString(fmt.Sprintf(`<tr>
+	<td style="padding:16px 12px 16px 0;border-bottom:1px solid #eee;">
+		<p style="margin:0;font-size:14px;font-weight:600;color:#222;">%s</p>
+		<p style="margin:5px 0 0;font-size:12px;color:#777;">%s · Qty %d</p>
+	</td>
+	<td align="right" style="padding:16px 0;border-bottom:1px solid #eee;font-size:14px;color:#222;white-space:nowrap;">$%.2f</td>
+</tr>`, html.EscapeString(productName), html.EscapeString(variantTitle), quantity, total))
+	}
+	if err := rows.Err(); err != nil {
+		return "", fmt.Errorf("failed to read items for order %s: %w", orderID, err)
+	}
+	return items.String(), nil
 }
 
 const orderConfirmationHTML = `
@@ -156,7 +216,7 @@ const orderConfirmationHTML = `
     Order confirmed! 🎉
 </h1>
 <p style="color:#555;margin:0 0 24px;">
-    Hi {{.CustomerName}}, thanks for your order from {{.StoreName}}.
+    Hi{{if .CustomerName}} {{.CustomerName}}{{end}}, thanks for your order from {{.StoreName}}.
 </p>
 
 <div style="background:#f9f9f9;border-radius:8px;padding:20px;margin-bottom:24px;">
@@ -186,6 +246,12 @@ const orderConfirmationHTML = `
 
 <p style="color:#555;font-size:14px;">
     We will send you a shipping notification when your order is on its way.
+</p>
+<p style="margin:24px 0 0;">
+    <a href="{{.TrackingURL}}" style="color:#2563eb;font-weight:600;">
+        Track your order
+    </a>
+    <span style="color:#777;font-size:13px;"> using your order number and checkout email.</span>
 </p>
 `
 

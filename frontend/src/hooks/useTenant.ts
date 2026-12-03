@@ -1,5 +1,6 @@
 import { gql } from "@apollo/client";
 import { useQuery } from "@apollo/client/react";
+import { useParams } from "react-router-dom";
 
 const GET_TENANT = gql`
   query GetTenantBySubdomain($subdomain: String!) {
@@ -13,23 +14,7 @@ const GET_TENANT = gql`
 `;
 
 export function useTenant() {
-
-
-
-  let subdomain =
-    new URLSearchParams(window.location.search).get("store") || "";
-
-  if (!subdomain) {
-    const parts = window.location.hostname.split(".");
-    if (parts.length >= 3) {
-      subdomain = parts[0];
-    } else {
-      subdomain = localStorage.getItem("demo_subdomain") || "";
-    }
-  } else {
-
-    localStorage.setItem("demo_subdomain", subdomain);
-  }
+  const { subdomain = "" } = useParams<{ subdomain: string; }>();
 
   const { data, loading, error } = useQuery<{
     tenant?: { id: string; name: string; subdomain: string; plan: string; };

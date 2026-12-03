@@ -231,7 +231,9 @@ export function StorefrontPage() {
                 return (
                   <Link
                     key={product.id}
-                    to={`/store/${subdomain}/products/${product.slug}`}
+                    to={`/store/${encodeURIComponent(subdomain)}/products/${encodeURIComponent(
+                      product.slug,
+                    )}`}
                     className="group"
                   >
 

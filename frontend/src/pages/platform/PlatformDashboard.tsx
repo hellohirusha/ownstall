@@ -378,7 +378,7 @@ export function PlatformDashboard() {
 
                   <div className="flex flex-wrap items-center gap-2">
                     <a
-                      href={`/store?store=${store.subdomain}`}
+                      href={`/store/${encodeURIComponent(store.subdomain)}`}
                       target="_blank"
                       rel="noreferrer"
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-ink-200
