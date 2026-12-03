@@ -238,7 +238,7 @@ export function HireMePage() {
         </div>
 
 
-        <div className="grid grid-cols-4 gap-4 mb-6">
+        <div className="grid grid-cols-2 gap-3 mb-6 sm:grid-cols-4 sm:gap-4">
           {[
             { label: "Bookings", value: profile?.totalBookings ?? 0, icon: Briefcase },
             { label: "Completed", value: profile?.completedBookings ?? 0, icon: CheckCircle },
@@ -427,7 +427,7 @@ export function HireMePage() {
                   onChange={(e) => setServiceForm((p) => ({ ...p, title: e.target.value }))}
                   placeholder="Brand Identity Package"
                 />
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <Input
                     label="Price (USD)"
                     type="number"

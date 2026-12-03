@@ -83,9 +83,9 @@ export function CartPage() {
 
         <div className="bg-white rounded-2xl divide-y divide-gray-100 mb-4 overflow-hidden">
           {items.map((item) => (
-            <div key={item.variantId} className="flex gap-4 p-4">
+            <div key={item.variantId} className="flex gap-3 p-3 sm:gap-4 sm:p-4">
 
-              <div className="w-20 h-20 bg-gray-100 rounded-xl overflow-hidden flex-shrink-0">
+              <div className="h-[4.5rem] w-[4.5rem] bg-gray-100 rounded-xl overflow-hidden flex-shrink-0 sm:h-20 sm:w-20">
                 {item.imageUrl && (
                   <img
                     src={item.imageUrl}
@@ -96,48 +96,53 @@ export function CartPage() {
               </div>
 
 
-              <div className="flex-1 min-w-0">
+              <div className="flex-1 min-w-0 self-center">
                 <h3 className="font-medium text-gray-900 truncate">
                   {item.productName}
                 </h3>
                 {item.variantTitle !== "Default" && (
                   <p className="text-sm text-gray-500">{item.variantTitle}</p>
                 )}
-                <p className="text-sm font-semibold text-gray-900 mt-1">
-                  ${(item.price * item.quantity).toFixed(2)}
-                </p>
-              </div>
-
-
-              <div className="flex flex-col items-end gap-2">
-                <button
-                  onClick={() => removeItem(item.variantId)}
-                  className="text-gray-400 hover:text-red-500 transition-colors"
-                >
-                  <Trash2 size={16} />
-                </button>
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() =>
-                      updateQuantity(item.variantId, item.quantity - 1)
-                    }
-                    className="w-7 h-7 flex items-center justify-center rounded-full
-                               border border-gray-200 hover:border-gray-400 transition-colors"
-                  >
-                    <Minus size={12} />
-                  </button>
-                  <span className="text-sm font-medium w-6 text-center">
-                    {item.quantity}
-                  </span>
-                  <button
-                    onClick={() =>
-                      updateQuantity(item.variantId, item.quantity + 1)
-                    }
-                    className="w-7 h-7 flex items-center justify-center rounded-full
-                               border border-gray-200 hover:border-gray-400 transition-colors"
-                  >
-                    <Plus size={12} />
-                  </button>
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-2">
+                  <p className="text-sm font-semibold text-gray-900">
+                    ${(item.price * item.quantity).toFixed(2)}
+                  </p>
+                  <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+                    <button
+                      type="button"
+                      aria-label={`Decrease ${item.productName} quantity`}
+                      onClick={() =>
+                        updateQuantity(item.variantId, item.quantity - 1)
+                      }
+                      className="flex h-8 w-8 items-center justify-center rounded-full
+                                 border border-gray-200 text-gray-600 hover:border-gray-400 transition-colors"
+                    >
+                      <Minus size={12} />
+                    </button>
+                    <span className="w-5 text-center text-sm font-medium tabular-nums">
+                      {item.quantity}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label={`Increase ${item.productName} quantity`}
+                      onClick={() =>
+                        updateQuantity(item.variantId, item.quantity + 1)
+                      }
+                      className="flex h-8 w-8 items-center justify-center rounded-full
+                                 border border-gray-200 text-gray-600 hover:border-gray-400 transition-colors"
+                    >
+                      <Plus size={12} />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Remove ${item.productName} from cart`}
+                      onClick={() => removeItem(item.variantId)}
+                      className="ml-1 flex h-8 w-8 items-center justify-center rounded-full
+                                 text-gray-400 transition-colors hover:bg-red-50 hover:text-red-600"
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
