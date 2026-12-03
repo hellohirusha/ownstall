@@ -119,11 +119,11 @@ export function BuyerSignup() {
 
             <p className="text-xs text-ink-400">
               By creating an account you agree to our{" "}
-              <Link to="/terms" className="text-brand-700 hover:underline">
+              <Link to="/terms" className="inline-text-link">
                 terms of service
               </Link>{" "}
               and{" "}
-              <Link to="/privacy" className="text-brand-700 hover:underline">
+              <Link to="/privacy" className="inline-text-link">
                 privacy policy
               </Link>
               .
@@ -143,7 +143,7 @@ export function BuyerSignup() {
             Already have one?{" "}
             <Link
               to="/account/login"
-              className="text-brand-700 font-medium hover:underline"
+              className="inline-text-link font-medium"
             >
               Sign in
             </Link>
@@ -152,7 +152,7 @@ export function BuyerSignup() {
 
         <p className="text-center text-sm text-ink-500 mt-6">
           Want to sell instead?{" "}
-          <Link to="/signup" className="text-brand-700 font-medium hover:underline">
+          <Link to="/signup" className="inline-text-link font-medium">
             Open a stall
           </Link>
         </p>

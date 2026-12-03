@@ -169,7 +169,7 @@ export function Signup() {
                 <Link
                   to="/terms"
                   target="_blank"
-                  className="text-brand-700 font-medium hover:underline"
+                  className="inline-text-link font-medium"
                 >
                   seller terms of service
                 </Link>{" "}
@@ -177,7 +177,7 @@ export function Signup() {
                 <Link
                   to="/privacy"
                   target="_blank"
-                  className="text-brand-700 font-medium hover:underline"
+                  className="inline-text-link font-medium"
                 >
                   privacy policy
                 </Link>
@@ -199,7 +199,7 @@ export function Signup() {
             Already have a store?{" "}
             <Link
               to="/login"
-              className="text-brand-600 font-medium hover:underline"
+              className="inline-text-link font-medium"
             >
               Sign in
             </Link>

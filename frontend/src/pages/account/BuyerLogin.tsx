@@ -101,7 +101,7 @@ export function BuyerLogin() {
             New here?{" "}
             <Link
               to="/account/signup"
-              className="text-brand-700 font-medium hover:underline"
+              className="inline-text-link font-medium"
             >
               Create an account
             </Link>
@@ -110,7 +110,7 @@ export function BuyerLogin() {
 
         <p className="text-center text-sm text-ink-500 mt-6">
           You don't need an account to buy —{" "}
-          <Link to="/stores" className="text-brand-700 font-medium hover:underline">
+          <Link to="/stores" className="inline-text-link font-medium">
             browse as a guest
           </Link>
           .

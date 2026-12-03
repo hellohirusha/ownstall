@@ -1,4 +1,4 @@
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { ArrowLeft, Trash2, Minus, Plus, ShoppingBag, Loader2 } from "lucide-react";
 import { useState } from "react";
 import toast from "react-hot-toast";
@@ -7,7 +7,6 @@ import { getSessionUser } from "../../lib/session";
 import { createCheckoutSession } from "../../lib/checkout";
 
 export function CartPage() {
-  const navigate = useNavigate();
   const { items, removeItem, updateQuantity, totalItems, totalPrice } =
     useCart();
   const [loading, setLoading] = useState(false);
@@ -55,12 +54,12 @@ export function CartPage() {
             Your cart is empty
           </h2>
           <p className="text-gray-500 mb-6">Add some products to get started</p>
-          <button
-            onClick={() => navigate(-1)}
+          <Link
+            to="/stores"
             className="px-6 py-2.5 bg-gray-900 text-white rounded-lg font-medium hover:bg-gray-800"
           >
             Continue shopping
-          </button>
+          </Link>
         </div>
       </div>
     );
@@ -172,7 +171,7 @@ export function CartPage() {
               <Link
                 to="/account/login"
                 state={{ from: "/cart" }}
-                className="text-brand-700 font-medium hover:underline"
+                className="inline-text-link font-medium"
               >
                 Sign in
               </Link>{" "}

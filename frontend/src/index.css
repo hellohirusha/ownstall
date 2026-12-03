@@ -55,3 +55,29 @@ code {
   outline: 2px solid var(--brand-600);
   outline-offset: 2px;
 }
+
+.inline-text-link {
+  border-radius: 0.125rem;
+  background-color: #fef3c7;
+  color: var(--brand-900);
+  padding-inline: 0.125em;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.15em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  transition:
+    color 150ms ease,
+    background-color 150ms ease;
+}
+
+.inline-text-link:hover {
+  background-color: #fde68a;
+  color: #000;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inline-text-link {
+    transition: none;
+  }
+}
