@@ -20,7 +20,9 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { LogoMark } from "../../components/Logo";
+import { ThemeToggle } from "../../components/ThemeToggle";
 import { clearSession, getSessionUser } from "../../lib/session";
+import { useTheme } from "../../lib/theme";
 import { apolloClient } from "../../lib/apollo";
 
 const PLATFORM_STATS = gql`
@@ -149,6 +151,8 @@ const STATUS_STYLE: Record<string, string> = {
 
 export function PlatformDashboard() {
   const navigate = useNavigate();
+  const { theme } = useTheme();
+  const isDarkTheme = theme === "dark";
   const admin = getSessionUser("admin");
 
   const [tab, setTab] = useState("pending");
@@ -217,28 +221,40 @@ export function PlatformDashboard() {
     <div className="min-h-screen bg-ink-50">
 
 
-      <header className="bg-ink-900 text-white">
+      <header className={`transition-colors ${isDarkTheme
+        ? "bg-ink-900 text-white"
+        : "bg-ink-100 text-ink-900"
+        }`}>
         <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <LogoMark size={28} />
             <div>
               <p className="font-bold leading-tight">Ownstall</p>
-              <p className="text-[11px] text-ink-400 leading-tight">
+              <p className={`text-[11px] leading-tight ${isDarkTheme
+                ? "text-ink-400"
+                : "text-brand-800"
+                }`}>
                 Operator console
               </p>
             </div>
           </div>
           <div className="flex items-center gap-3">
             {admin?.email && (
-              <span className="hidden sm:block text-sm text-ink-400">
+              <span className={`hidden text-sm sm:block ${isDarkTheme
+                ? "text-ink-400"
+                : "text-ink-600"
+                }`}>
                 {admin.email}
               </span>
             )}
+            <ThemeToggle variant={isDarkTheme ? "inverse" : "default"} />
             <button
               onClick={handleSignOut}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm
-                         font-medium text-ink-300 hover:text-white hover:bg-white/10
-                         transition-colors"
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm
+                         font-medium transition-colors ${isDarkTheme
+                ? "text-ink-300 hover:bg-white/10 hover:text-white"
+                : "text-ink-700 hover:bg-ink-100 hover:text-ink-900"
+                }`}
             >
               <LogOut size={16} />
               Sign out
