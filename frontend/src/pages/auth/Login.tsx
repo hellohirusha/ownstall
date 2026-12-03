@@ -63,14 +63,6 @@ export function Login() {
         <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-8">
           <h2 className="text-xl font-semibold mb-6">Store sign in</h2>
 
-          <p className="mb-6 text-xs leading-relaxed text-gray-500">
-            Storefront links use this format:{" "}
-            <span className="font-medium break-all">
-              ownstall.hirusha.space/store/yourstore
-            </span>
-            .
-          </p>
-
           {error && (
             <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-600">
               {error}
@@ -114,7 +106,7 @@ export function Login() {
             Don't have a stall yet?{" "}
             <Link
               to="/signup"
-              className="text-brand-600 font-medium hover:underline"
+              className="inline-text-link font-medium"
             >
               Open one
             </Link>
@@ -125,7 +117,7 @@ export function Login() {
           Shopping instead?{" "}
           <Link
             to="/account/login"
-            className="text-brand-600 font-medium hover:underline"
+            className="inline-text-link font-medium"
           >
             Buyer sign in
           </Link>

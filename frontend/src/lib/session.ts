@@ -8,6 +8,12 @@
 
 export type SessionScope = "tenant" | "buyer" | "admin";
 
+export const SESSION_STATE_CHANGED_EVENT = "ownstall:session-state-changed";
+
+function notifySessionStateChanged(): void {
+  window.dispatchEvent(new Event(SESSION_STATE_CHANGED_EVENT));
+}
+
 export interface SessionUser {
   id: string;
   email: string;
@@ -49,6 +55,7 @@ export function saveSession(
   localStorage.setItem(keys.access, tokens.access_token);
   localStorage.setItem(keys.refresh, tokens.refresh_token);
   localStorage.setItem(keys.user, JSON.stringify(tokens.user));
+  notifySessionStateChanged();
 }
 
 export function clearSession(scope: SessionScope): void {
@@ -56,6 +63,7 @@ export function clearSession(scope: SessionScope): void {
   localStorage.removeItem(keys.access);
   localStorage.removeItem(keys.refresh);
   localStorage.removeItem(keys.user);
+  notifySessionStateChanged();
 }
 
 export function getAccessToken(scope: SessionScope): string | null {

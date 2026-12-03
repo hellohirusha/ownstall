@@ -2,8 +2,8 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { LifeBuoy, Mail, MapPin, Store } from "lucide-react";
 
-const SUPPORT_EMAIL = "hello@ownstall.app";
-const SELLER_EMAIL = "sellers@ownstall.app";
+const SUPPORT_EMAIL = "hello@ownstall.hirusha.space";
+const SELLER_EMAIL = "sellers@ownstall.hirusha.space";
 
 const CHANNELS = [
   {
@@ -78,7 +78,7 @@ export function ContactPage() {
                 <p className="text-sm text-ink-500 mb-3">{channel.desc}</p>
                 <a
                   href={`mailto:${channel.action}`}
-                  className="text-sm font-medium text-brand-700 hover:underline"
+                  className="inline-text-link text-sm font-medium"
                 >
                   {channel.action}
                 </a>
@@ -172,7 +172,7 @@ export function ContactPage() {
             Ownstall — Colombo, Sri Lanka.
             <br />
             Looking for the seller terms? They're on the{" "}
-            <Link to="/terms" className="text-brand-700 hover:underline">
+            <Link to="/terms" className="inline-text-link">
               terms page
             </Link>
             .

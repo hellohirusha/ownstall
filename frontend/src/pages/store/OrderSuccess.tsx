@@ -60,7 +60,7 @@ export function OrderSuccessPage() {
           </Link>
         </div>
         <p className="mt-6">
-          <Link to="/" className="text-sm text-gray-400 hover:text-gray-600">
+          <Link to="/" className="inline-text-link text-sm">
             Ownstall home
           </Link>
         </p>

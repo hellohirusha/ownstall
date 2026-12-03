@@ -132,7 +132,7 @@ export function LandingPage() {
 
           <p className="mt-4 text-sm text-brand-50/80">
             Or{" "}
-            <Link to="/signup" className="font-semibold text-white underline">
+            <Link to="/signup" className="inline-text-link font-semibold">
               open your own stall
             </Link>{" "}
             — free to start.

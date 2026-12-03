@@ -140,7 +140,7 @@ export function AccountHome() {
                 <div>
                   <Link
                     to={`/store/${encodeURIComponent(order.storeSubdomain)}`}
-                    className="font-semibold text-ink-900 hover:text-brand-700 transition-colors"
+                    className="inline-text-link font-semibold"
                   >
                     {order.storeName}
                   </Link>

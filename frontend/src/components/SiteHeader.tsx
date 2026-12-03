@@ -1,8 +1,13 @@
+import { useEffect, useState } from "react";
 import { Link, NavLink } from "react-router-dom";
 import { ShoppingCart, Store, User } from "lucide-react";
 import { Logo } from "./Logo";
 import { useCart } from "../lib/cart";
-import { getSessionUser, isSignedIn } from "../lib/session";
+import {
+  getSessionUser,
+  isSignedIn,
+  SESSION_STATE_CHANGED_EVENT,
+} from "../lib/session";
 
 const navLinkClass = ({ isActive }: { isActive: boolean; }) =>
   `px-3 py-2 text-sm font-medium rounded-lg transition-colors ${isActive
@@ -17,9 +22,25 @@ interface SiteHeaderProps {
 
 export function SiteHeader({ showCart = true }: SiteHeaderProps) {
   const { totalItems } = useCart();
-  const buyer = getSessionUser("buyer");
-  const sellerSignedIn = isSignedIn("tenant");
+  const [buyer, setBuyer] = useState(() => getSessionUser("buyer"));
+  const [sellerSignedIn, setSellerSignedIn] = useState(() =>
+    isSignedIn("tenant"),
+  );
   const cartCount = totalItems();
+
+  useEffect(() => {
+    const syncSessionState = () => {
+      setBuyer(getSessionUser("buyer"));
+      setSellerSignedIn(isSignedIn("tenant"));
+    };
+
+    window.addEventListener(SESSION_STATE_CHANGED_EVENT, syncSessionState);
+    window.addEventListener("storage", syncSessionState);
+    return () => {
+      window.removeEventListener(SESSION_STATE_CHANGED_EVENT, syncSessionState);
+      window.removeEventListener("storage", syncSessionState);
+    };
+  }, []);
 
   return (
     <header className="sticky top-0 z-20 bg-white/90 backdrop-blur border-b border-ink-200">
@@ -73,8 +94,10 @@ export function SiteHeader({ showCart = true }: SiteHeaderProps) {
           ) : (
             <Link
               to="/account/login"
-              className="hidden sm:flex items-center gap-1.5 px-3 py-2 text-sm font-medium
-                         text-ink-600 hover:text-ink-900 transition-colors"
+              className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium
+                         rounded-lg border border-ink-200 text-ink-600
+                         hover:border-ink-400 hover:bg-ink-50 hover:text-ink-900
+                         transition-colors"
             >
               <User size={16} />
               Sign in
@@ -90,7 +113,7 @@ export function SiteHeader({ showCart = true }: SiteHeaderProps) {
               <Store size={16} />
               <span className="hidden sm:inline">Dashboard</span>
             </Link>
-          ) : (
+          ) : !buyer && (
             <Link
               to="/signup"
               className="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white text-sm

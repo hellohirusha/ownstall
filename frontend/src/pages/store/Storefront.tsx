@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { gql } from "@apollo/client";
 import { useQuery } from "@apollo/client/react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, Search, ShoppingCart, X } from "lucide-react";
+import { ArrowLeft, Search, ShoppingCart, Store, X } from "lucide-react";
 import { useTenant } from "../../hooks/useTenant";
 import { useCart } from "../../lib/cart";
 import { LogoMark } from "../../components/Logo";
@@ -29,6 +29,30 @@ const GET_STORE_PRODUCTS = gql`
     }
   }
 `;
+
+function StoreAvatar({ logoUrl }: { logoUrl: string | null; }) {
+  const [imageFailed, setImageFailed] = useState(false);
+
+  return (
+    <span
+      aria-hidden="true"
+      className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden
+                 rounded-full border-2 border-white bg-brand-50 shadow-sm ring-1 ring-ink-200
+                 sm:h-16 sm:w-16"
+    >
+      {logoUrl && !imageFailed ? (
+        <img
+          src={logoUrl}
+          alt=""
+          className="h-full w-full object-cover"
+          onError={() => setImageFailed(true)}
+        />
+      ) : (
+        <Store size={24} className="text-brand-700" />
+      )}
+    </span>
+  );
+}
 
 export function StorefrontPage() {
   const { tenant, subdomain, loading: tenantLoading } = useTenant();
@@ -166,10 +190,17 @@ export function StorefrontPage() {
 
         {!query && (
           <div className="mb-10 text-center">
-            <h2 className="text-4xl font-bold text-ink-900 mb-3">
-              Welcome to {tenant.name}
-            </h2>
-            <p className="text-ink-500 max-w-xl mx-auto">
+            <div className="mx-auto flex w-fit max-w-full items-center gap-3 sm:gap-4">
+              <StoreAvatar
+                key={`${tenant.id}:${tenant.logoUrl ?? ""}`}
+                logoUrl={tenant.logoUrl}
+              />
+              <h2 className="min-w-0 text-left text-3xl font-bold leading-tight
+                             tracking-tight text-ink-900 sm:text-4xl">
+                Welcome to {tenant.name}
+              </h2>
+            </div>
+            <p className="mx-auto mt-3 max-w-xl text-ink-500">
               Browse our collection below
             </p>
           </div>
