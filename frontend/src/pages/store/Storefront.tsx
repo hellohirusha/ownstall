@@ -3,10 +3,11 @@ import { gql } from "@apollo/client";
 import { useQuery } from "@apollo/client/react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, Search, ShoppingCart, Store, X } from "lucide-react";
-import { useTenant } from "../../hooks/useTenant";
+import { useStore } from "../../hooks/useStore";
 import { useCart } from "../../lib/cart";
 import { LogoMark } from "../../components/Logo";
 import { SiteFooter } from "../../components/SiteFooter";
+import { ThemeToggle } from "../../components/ThemeToggle";
 
 const GET_STORE_PRODUCTS = gql`
   query GetStoreProducts($tenantId: UUID!) {
@@ -36,15 +37,15 @@ function StoreAvatar({ logoUrl }: { logoUrl: string | null; }) {
   return (
     <span
       aria-hidden="true"
-      className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden
-                 rounded-full border-2 border-white bg-brand-50 shadow-sm ring-1 ring-ink-200
+      className="flex h-14 w-14 shrink-0 translate-y-1 items-center justify-center overflow-hidden
+                 rounded-full bg-brand-50 ring-1 ring-ink-200
                  sm:h-16 sm:w-16"
     >
       {logoUrl && !imageFailed ? (
         <img
           src={logoUrl}
           alt=""
-          className="h-full w-full object-cover"
+          className="h-full w-full scale-[2.1] object-cover"
           onError={() => setImageFailed(true)}
         />
       ) : (
@@ -55,15 +56,15 @@ function StoreAvatar({ logoUrl }: { logoUrl: string | null; }) {
 }
 
 export function StorefrontPage() {
-  const { tenant, subdomain, loading: tenantLoading } = useTenant();
+  const { store, subdomain, loading: storeLoading, error, refetch } = useStore();
   const { totalItems } = useCart();
   const [query, setQuery] = useState("");
 
   const { data, loading: productsLoading } = useQuery<{ products: any[]; }>(
     GET_STORE_PRODUCTS,
     {
-      variables: { tenantId: tenant?.id },
-      skip: !tenant?.id,
+      variables: { tenantId: store?.id },
+      skip: !store?.id,
     },
   );
 
@@ -87,7 +88,7 @@ export function StorefrontPage() {
     });
   }, [products, query]);
 
-  if (tenantLoading) {
+  if (storeLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="w-8 h-8 border-2 border-brand-600 border-t-transparent rounded-full animate-spin" />
@@ -95,7 +96,30 @@ export function StorefrontPage() {
     );
   }
 
-  if (!tenant) {
+  if (error) {
+    return (
+      <div className="min-h-screen flex items-center justify-center px-4">
+        <div className="text-center max-w-sm">
+          <h1 className="text-2xl font-bold text-ink-900">
+            Couldn&apos;t load this stall
+          </h1>
+          <p className="text-ink-500 mt-2">
+            Please try again in a moment.
+          </p>
+          <button
+            type="button"
+            onClick={() => void refetch()}
+            className="inline-flex items-center gap-2 mt-6 px-5 py-2.5 bg-brand-600
+                       hover:bg-brand-700 text-white text-sm font-medium rounded-lg transition-colors"
+          >
+            Try again
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!store) {
     return (
       <div className="min-h-screen flex items-center justify-center px-4">
         <div className="text-center max-w-sm">
@@ -141,19 +165,20 @@ export function StorefrontPage() {
                 All stalls
               </Link>
               <h1 className="text-xl font-bold text-ink-900 truncate">
-                {tenant.name}
+                {store.name}
               </h1>
             </div>
 
             <div className="flex items-center gap-2">
               <Link
                 to="/cart"
-                className="flex items-center gap-2 px-4 py-2 bg-ink-900 text-white
-                           rounded-lg text-sm font-medium hover:bg-ink-800 transition-colors"
+                className="flex items-center gap-2 px-4 py-2 bg-ink-600 text-white
+                           rounded-lg text-sm font-medium hover:bg-ink-700 transition-colors"
               >
                 <ShoppingCart size={16} />
                 <span>Cart ({totalItems()})</span>
               </Link>
+              <ThemeToggle />
             </div>
           </div>
 
@@ -167,8 +192,8 @@ export function StorefrontPage() {
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder={`Search ${tenant.name}`}
-              aria-label={`Search products in ${tenant.name}`}
+              placeholder={`Search ${store.name}`}
+              aria-label={`Search products in ${store.name}`}
               className="w-full pl-9 pr-9 py-2 border border-ink-200 rounded-lg text-sm
                          focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent"
             />
@@ -192,12 +217,12 @@ export function StorefrontPage() {
           <div className="mb-10 text-center">
             <div className="mx-auto flex w-fit max-w-full items-center gap-3 sm:gap-4">
               <StoreAvatar
-                key={`${tenant.id}:${tenant.logoUrl ?? ""}`}
-                logoUrl={tenant.logoUrl}
+                key={`${store.id}:${store.logoUrl ?? ""}`}
+                logoUrl={store.logoUrl}
               />
               <h2 className="min-w-0 text-left text-3xl font-bold leading-tight
                              tracking-tight text-ink-900 sm:text-4xl">
-                Welcome to {tenant.name}
+                Welcome to {store.name}
               </h2>
             </div>
             <p className="mx-auto mt-3 max-w-xl text-ink-500">
